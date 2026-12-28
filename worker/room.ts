@@ -8,6 +8,9 @@ interface Attachment {
   playerId: string | null;
 }
 
+/** Events with no sockets and no running timers are deleted after this long. */
+const IDLE_CLEANUP_MS = 24 * 60 * 60 * 1000;
+
 const rng: Rng = () => {
   const buf = new Uint32Array(1);
   crypto.getRandomValues(buf);
@@ -128,7 +131,14 @@ export class EventRoom extends DurableObject<Env> {
 
   async alarm(): Promise<void> {
     if (!this.state) return;
-    await this.commit(Date.now());
+    const now = Date.now();
+    if (nextDeadline(this.state) === null && this.ctx.getWebSockets().length === 0) {
+      // Idle cleanup alarm: nobody here and nothing scheduled.
+      await this.ctx.storage.deleteAll();
+      this.state = null;
+      return;
+    }
+    await this.commit(now);
   }
 
   /** Advance timers, persist, reschedule, broadcast. */
@@ -137,7 +147,7 @@ export class EventRoom extends DurableObject<Env> {
     tick(state, now, rng);
     await this.save();
     const next = nextDeadline(state);
-    if (next === null) await this.ctx.storage.deleteAlarm();
+    if (next === null) await this.ctx.storage.setAlarm(now + IDLE_CLEANUP_MS);
     else await this.ctx.storage.setAlarm(Math.max(next, now + 10));
     this.broadcast(now);
   }

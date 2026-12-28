@@ -225,6 +225,28 @@ describe("leaving and reconnecting", () => {
     expect(h.game().seats).not.toContain(g.impostorId);
   });
 
+  it("a player who leaves mid-game and comes back watches the rest of it", () => {
+    const h = setup(5);
+    const g = toClues(h);
+    const p = insiders(g)[0];
+    h.ok(p, { type: "leave" });
+    setConnected(h.state, p, false, h.now);
+    setConnected(h.state, p, true, h.now + 1000);
+    expect(h.state.players[p].left).toBe(false);
+    expect(g.gone).toContain(p);
+    expect(g.alive).not.toContain(p);
+    expect(h.act(p, { type: "vote", targetId: g.impostorId! })).toBeTruthy();
+  });
+
+  it("keeps the score of a player who drops out", () => {
+    const h = setup(4);
+    const g = toClues(h);
+    const p = insiders(g)[0];
+    h.state.players[p].score = 7;
+    h.ok(p, { type: "leave" });
+    expect(h.state.players[p].score).toBe(7);
+  });
+
   it("deduplicates names", () => {
     const h = setup(2);
     const a = addPlayer(h.state, "p0", 1, h.now, h.rng);

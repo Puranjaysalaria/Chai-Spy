@@ -6,7 +6,8 @@
 //  - guess options go only to the impostor
 
 import { canBet, gameOf } from "./engine";
-import type { GameView, View } from "./protocol";
+import { canPredict, qualifiersPerTable } from "./tournament";
+import type { GameView, TournamentView, View } from "./protocol";
 import type { EventState, Game } from "./types";
 
 function gameView(game: Game, meId: string | null): GameView {
@@ -54,7 +55,7 @@ function gameView(game: Game, meId: string | null): GameView {
 
 export function viewFor(state: EventState, meId: string | null, now: number): View {
   const mine = meId ? gameOf(state, meId) : null;
-  const watched = mine ?? Object.values(state.games)[0] ?? null;
+  const watched = mine ?? state.games.F ?? Object.values(state.games)[0] ?? null;
   return {
     now,
     code: state.code,
@@ -77,5 +78,35 @@ export function viewFor(state: EventState, meId: string | null, now: number): Vi
     game: watched ? gameView(watched, meId) : null,
     watching: !!watched && !mine,
     gamesPlayed: state.history.length,
+    tournament: tournamentView(state, meId),
+  };
+}
+
+function tournamentView(state: EventState, meId: string | null): TournamentView | null {
+  const t = state.tournament;
+  if (!t) return null;
+  const done = t.stage === "done";
+  return {
+    stage: t.stage,
+    gamesPerTable: t.gamesPerTable,
+    deadline: t.deadline,
+    tables: t.tables.map((x) => ({
+      id: x.id,
+      players: x.players,
+      gamesPlayed: x.gamesPlayed,
+      done: x.done,
+      phase: state.games[x.id]?.phase ?? null,
+    })),
+    tablePoints: t.tablePoints,
+    myTableId: meId ? (t.tables.find((x) => x.players.includes(meId))?.id ?? null) : null,
+    finalists: t.finalists,
+    byDraw: t.byDraw,
+    qualifiersPerTable: qualifiersPerTable(t.tables.length),
+    canPredict: meId ? canPredict(state, meId) : false,
+    myPrediction: meId ? (t.predictions[meId] ?? null) : null,
+    predictionsIn: Object.keys(t.predictions).length,
+    predictions: done ? t.predictions : null,
+    crowd: t.crowd,
+    standings: t.standings,
   };
 }

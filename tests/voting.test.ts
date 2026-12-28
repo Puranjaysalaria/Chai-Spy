@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { setConnected, tallyVotes } from "../shared/engine";
 import { viewFor } from "../shared/view";
-import { insiders, setup, toClues, toVote, voteAll } from "./helpers";
+import { giveClues, insiders, setup, toClues, toVote, voteAll } from "./helpers";
 
 describe("voting", () => {
   it("removes the unique top vote-getter", () => {
@@ -74,6 +74,19 @@ describe("voting", () => {
     h.advance(5_000); // reveal -> next round
     expect(g.phase).toBe("clues");
     expect(g.turnOrder).not.toContain(b);
+  });
+
+  it("discussion ends early when every connected alive player is ready to vote", () => {
+    const h = setup(4);
+    const g = toClues(h);
+    giveClues(h);
+    expect(g.phase).toBe("discuss");
+    setConnected(h.state, g.alive[3], false, h.now);
+    h.ok(g.alive[0], { type: "ready" });
+    h.ok(g.alive[1], { type: "ready" });
+    expect(g.phase).toBe("discuss");
+    h.ok(g.alive[2], { type: "ready" });
+    expect(g.phase).toBe("vote");
   });
 
   it("tallyVotes ignores votes for or from removed players", () => {

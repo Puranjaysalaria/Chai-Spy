@@ -2,7 +2,8 @@
 // All functions mutate the given EventState in place and return an error string or null.
 
 import type { Action } from "./protocol";
-import type { EventState, Game, Player, Rng, Settings, Winner, EndReason } from "./types";
+import type { EventState, Game, GameKind, Player, Rng, Settings, Winner, EndReason } from "./types";
+import { advanceAfterOver, canPredict, onGameEnd, startFinal, startTournament, tickTournament } from "./tournament";
 import { WORDS, WORD_LIST } from "./words";
 
 export const MIN_PLAYERS = 4;
@@ -70,6 +71,7 @@ export function createEvent(code: string, now: number): EventState {
     usedWords: [],
     history: [],
     gameCounter: 0,
+    tournament: null,
   };
 }
 
@@ -171,11 +173,19 @@ function pickWord(state: EventState, rng: Rng) {
   return entry;
 }
 
-export function createGame(state: EventState, tableId: string, seats: string[], now: number, rng: Rng): Game {
+export function createGame(
+  state: EventState,
+  tableId: string,
+  seats: string[],
+  now: number,
+  rng: Rng,
+  kind: GameKind = "casual",
+): Game {
   const { word, category } = pickWord(state, rng);
   state.gameCounter += 1;
   const game: Game = {
     id: `g${state.gameCounter}`,
+    kind,
     tableId,
     seats: seats.slice(),
     word,
@@ -235,6 +245,7 @@ function advanceTurn(state: EventState, game: Game, now: number): void {
   }
   if (game.turnIndex >= game.turnOrder.length) {
     game.phase = "discuss";
+    game.ready = [];
     game.deadline = now + state.settings.discussSeconds * 1000;
   } else {
     game.deadline = now + state.settings.clueSeconds * 1000;
@@ -244,6 +255,7 @@ function advanceTurn(state: EventState, game: Game, now: number): void {
 function startVote(game: Game, now: number): void {
   game.phase = "vote";
   game.votes = {};
+  game.ready = [];
   game.deadline = now + VOTE_MS;
 }
 
@@ -294,11 +306,11 @@ function resolveVote(state: EventState, game: Game, now: number): void {
 function afterReveal(state: EventState, game: Game, now: number, rng: Rng): void {
   const r = game.reveal!;
   if (r.kind === "tie") {
-    if (game.tieStreak >= 2) return endGame(state, game, "impostor", "two-ties");
+    if (game.tieStreak >= 2) return endGame(state, game, "impostor", "two-ties", now);
     return startRound(state, game, now, rng);
   }
   if (r.kind === "insider") {
-    if (game.alive.length <= 2) return endGame(state, game, "impostor", "two-left");
+    if (game.alive.length <= 2) return endGame(state, game, "impostor", "two-left", now);
     return startRound(state, game, now, rng);
   }
   const others = shuffle(
@@ -310,9 +322,10 @@ function afterReveal(state: EventState, game: Game, now: number, rng: Rng): void
   game.deadline = now + GUESS_MS;
 }
 
-export function endGame(state: EventState, game: Game, winner: Winner | null, reason: EndReason): void {
+export function endGame(state: EventState, game: Game, winner: Winner | null, reason: EndReason, now: number): void {
   game.phase = "over";
   game.deadline = null;
+  game.ready = [];
   game.winner = winner;
   game.endReason = reason;
   const points: Record<string, number> = {};
@@ -353,6 +366,7 @@ export function endGame(state: EventState, game: Game, winner: Winner | null, re
     endReason: reason,
     points,
   });
+  onGameEnd(state, game, now);
 }
 
 /** Who may be seated in the next game: present, not left. */
@@ -373,7 +387,7 @@ export function removeFromGame(state: EventState, game: Game, playerId: string, 
     const seats = game.seats.filter((id) => id !== playerId);
     if (seats.length < MIN_PLAYERS) {
       game.seats = seats;
-      return endGame(state, game, null, "cancelled");
+      return endGame(state, game, null, "cancelled", now);
     }
     game.seats = seats;
     game.alive = seats.slice();
@@ -387,13 +401,19 @@ export function removeFromGame(state: EventState, game: Game, playerId: string, 
   const wasAlive = game.alive.includes(playerId);
   game.alive = game.alive.filter((id) => id !== playerId);
 
-  if (playerId === game.impostorId) return endGame(state, game, "insiders", "impostor-left");
+  if (playerId === game.impostorId) return endGame(state, game, "insiders", "impostor-left", now);
   if (!wasAlive) return;
-  if (game.alive.length <= 2) return endGame(state, game, "impostor", "two-left");
+  if (game.alive.length <= 2) return endGame(state, game, "impostor", "two-left", now);
 
   if (game.phase === "peek") maybeAllReady(state, game, now, rng);
   else if (game.phase === "clues" && game.turnOrder[game.turnIndex] === playerId) advanceTurn(state, game, now);
   else if (game.phase === "vote") maybeAllVoted(state, game, now);
+  else if (game.phase === "discuss") maybeAllReadyToVote(state, game, now);
+}
+
+function maybeAllReadyToVote(state: EventState, game: Game, now: number): void {
+  const waiting = game.alive.filter((id) => state.players[id].connected && !game.ready.includes(id));
+  if (waiting.length === 0) startVote(game, now);
 }
 
 function maybeAllReady(state: EventState, game: Game, now: number, rng: Rng): void {
@@ -441,7 +461,10 @@ export function applyAction(state: EventState, playerId: string, action: Action,
       if (state.mode !== "lobby" && state.mode !== "table") return "Can't start now.";
       const players = availablePlayers(state);
       if (players.length < MIN_PLAYERS) return `Need at least ${MIN_PLAYERS} players.`;
-      if (players.length > MAX_TABLE) return `Up to ${MAX_TABLE} players per table for now.`;
+      if (players.length > MAX_TABLE) {
+        startTournament(state, players, now, rng);
+        return null;
+      }
       state.games = {};
       state.mode = "table";
       createGame(state, "T1", players, now, rng);
@@ -459,10 +482,30 @@ export function applyAction(state: EventState, playerId: string, action: Action,
     }
 
     case "ready": {
-      if (!game || game.phase !== "peek") return "Not now.";
-      if (!game.ready.includes(playerId)) game.ready.push(playerId);
-      maybeAllReady(state, game, now, rng);
-      return null;
+      if (!game) return "Not now.";
+      if (game.phase === "peek") {
+        if (!game.ready.includes(playerId)) game.ready.push(playerId);
+        maybeAllReady(state, game, now, rng);
+        return null;
+      }
+      if (game.phase === "discuss") {
+        if (!game.alive.includes(playerId)) return "You're out of this game.";
+        if (!game.ready.includes(playerId)) game.ready.push(playerId);
+        maybeAllReadyToVote(state, game, now);
+        return null;
+      }
+      if (game.phase === "over" && game.kind === "table" && game.deadline !== null) {
+        if (!game.ready.includes(playerId)) game.ready.push(playerId);
+        const waiting = game.seats.filter(
+          (id) => state.players[id].connected && !state.players[id].left && !game.ready.includes(id),
+        );
+        if (waiting.length === 0) {
+          game.deadline = null;
+          advanceAfterOver(state, game, now, rng);
+        }
+        return null;
+      }
+      return "Not now.";
     }
 
     case "clue": {
@@ -481,8 +524,8 @@ export function applyAction(state: EventState, playerId: string, action: Action,
 
     case "skipDiscussion": {
       if (!isHost) return "Only the host can skip.";
-      const g = Object.values(state.games).find((x) => x.phase === "discuss");
-      if (!g) return "Not in discussion.";
+      const g = game?.phase === "discuss" ? game : Object.keys(state.games).length === 1 ? Object.values(state.games)[0] : null;
+      if (!g || g.phase !== "discuss") return "Not in discussion.";
       startVote(g, now);
       return null;
     }
@@ -502,7 +545,8 @@ export function applyAction(state: EventState, playerId: string, action: Action,
       if (playerId !== game.impostorId) return "Only the impostor guesses.";
       if (!game.guessOptions.includes(action.word)) return "Pick one of the options.";
       game.guess = action.word;
-      endGame(state, game, action.word === game.word ? "impostor" : "insiders", action.word === game.word ? "guessed" : "caught");
+      const right = action.word === game.word;
+      endGame(state, game, right ? "impostor" : "insiders", right ? "guessed" : "caught", now);
       return null;
     }
 
@@ -514,11 +558,28 @@ export function applyAction(state: EventState, playerId: string, action: Action,
       return null;
     }
 
+    case "predict": {
+      const t = state.tournament;
+      if (!t || !canPredict(state, playerId)) return "You can't predict now.";
+      const final = state.games.F;
+      if (!final.seats.includes(action.targetId)) return "Pick a finalist.";
+      t.predictions[playerId] = action.targetId;
+      return null;
+    }
+
+    case "startFinal": {
+      if (!isHost) return "Only the host can do that.";
+      if (state.tournament?.stage !== "qualify") return "Not yet.";
+      startFinal(state, now, rng);
+      return null;
+    }
+
     case "toLobby": {
       if (!isHost) return "Only the host can do that.";
       if (Object.values(state.games).some((g) => g.phase !== "over")) return "Finish the game first.";
       state.mode = "lobby";
       state.games = {};
+      state.tournament = null;
       return null;
     }
 
@@ -560,6 +621,7 @@ export function nextDeadline(state: EventState): number | null {
       if (!p.connected && p.disconnectedAt !== null) t = Math.min(t, p.disconnectedAt + LEAVE_GRACE_MS);
     }
   }
+  if (state.tournament?.deadline != null) t = Math.min(t, state.tournament.deadline);
   const host = state.hostId ? state.players[state.hostId] : null;
   if (host && !host.connected && host.disconnectedAt !== null) {
     const others = state.order.some((id) => id !== host.id && state.players[id].connected && !state.players[id].left);
@@ -570,7 +632,7 @@ export function nextDeadline(state: EventState): number | null {
 
 /** Advance every timer that has expired by `now`. */
 export function tick(state: EventState, now: number, rng: Rng): void {
-  for (let guard = 0; guard < 100; guard++) {
+  for (let guard = 0; guard < 2000; guard++) {
     if (!tickOnce(state, now, rng)) return;
   }
 }
@@ -584,8 +646,19 @@ function tickOnce(state: EventState, now: number, rng: Rng): boolean {
     if (state.hostId !== before) return true;
   }
 
+  if (tickTournament(state, now, rng)) return true;
+
   for (const game of Object.values(state.games)) {
-    if (game.phase === "over") continue;
+    if (game.phase === "over") {
+      // Tournament tables move on to their next game after a short pause.
+      if (game.deadline !== null && game.deadline <= now) {
+        const at = game.deadline;
+        game.deadline = null;
+        advanceAfterOver(state, game, at, rng);
+        return true;
+      }
+      continue;
+    }
     // Long disconnects count as leaving this game.
     for (const id of game.alive.slice()) {
       const p = state.players[id];
@@ -623,7 +696,7 @@ function tickOnce(state: EventState, now: number, rng: Rng): boolean {
         afterReveal(state, game, at, rng);
         break;
       case "guess":
-        endGame(state, game, "insiders", "caught");
+        endGame(state, game, "insiders", "caught", at);
         break;
     }
     return true;

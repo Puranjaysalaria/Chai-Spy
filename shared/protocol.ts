@@ -21,6 +21,8 @@ export type Action =
   | { type: "vote"; targetId: string }
   | { type: "guess"; word: string }
   | { type: "bet"; targetId: string }
+  | { type: "predict"; targetId: string }
+  | { type: "startFinal" }
   | { type: "toLobby" }
   | { type: "finish" }
   | { type: "leave" };
@@ -89,6 +91,25 @@ export interface GameView {
   bets: Record<string, string> | null; // revealed at game over
 }
 
+export interface TournamentView {
+  stage: "tables" | "qualify" | "final" | "done";
+  gamesPerTable: number;
+  deadline: number | null;
+  tables: { id: string; players: string[]; gamesPlayed: number; done: boolean; phase: GamePhase | null }[];
+  tablePoints: Record<string, number>;
+  myTableId: string | null;
+  finalists: string[];
+  byDraw: string[];
+  qualifiersPerTable: number;
+  canPredict: boolean;
+  myPrediction: string | null;
+  predictionsIn: number;
+  /** Revealed once the final is over. */
+  predictions: Record<string, string> | null;
+  crowd: Record<string, number>;
+  standings: string[];
+}
+
 export interface View {
   now: number;
   code: string;
@@ -102,6 +123,7 @@ export interface View {
   /** True if you are in the event but not seated in the current game. */
   watching: boolean;
   gamesPlayed: number;
+  tournament: TournamentView | null;
 }
 
 export type ServerMessage =

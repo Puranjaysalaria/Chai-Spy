@@ -58,8 +58,11 @@ export type EndReason =
   | "impostor-left"
   | "cancelled";
 
+export type GameKind = "casual" | "table" | "final";
+
 export interface Game {
   id: string;
+  kind: GameKind;
   tableId: string;
   seats: string[]; // seat order
   word: string;
@@ -114,6 +117,35 @@ export interface EventState {
   usedWords: string[];
   history: GameSummary[];
   gameCounter: number;
+  tournament: Tournament | null;
+}
+
+export interface TournamentTable {
+  id: string;
+  players: string[];
+  gamesPlayed: number;
+  done: boolean;
+}
+
+export type TournamentStage = "tables" | "qualify" | "final" | "done";
+
+export interface Tournament {
+  stage: TournamentStage;
+  gamesPerTable: number;
+  tables: TournamentTable[];
+  /** Points won during the table games; decides who reaches the final. */
+  tablePoints: Record<string, number>;
+  /** Hidden random number per player, drawn at the start; breaks qualifying ties. */
+  draw: Record<string, number>;
+  finalists: string[];
+  /** Finalists who got in by winning a tie on the draw. */
+  byDraw: string[];
+  /** Qualifying countdown, then the countdown to the podium after the final. */
+  deadline: number | null;
+  /** Watcher -> who they think the final's impostor is. */
+  predictions: Record<string, string>;
+  crowd: Record<string, number>;
+  standings: string[];
 }
 
 export type Rng = () => number; // [0, 1)

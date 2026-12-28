@@ -3,6 +3,8 @@
 A multiplayer impostor word game for office breaks, played in phone browsers.
 Everyone gets the secret word except one player, the impostor, who sees only the category.
 
+Live: https://chai-spy.chai-spy.workers.dev
+
 ## Run it
 
 ```sh
@@ -13,6 +15,11 @@ npm run typecheck
 ```
 
 Phones on the same Wi-Fi can open the "Network" URL Vite prints.
+
+```sh
+npx wrangler login   # once
+npm run deploy       # build + wrangler deploy
+```
 
 ### Bots
 

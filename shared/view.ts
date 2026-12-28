@@ -20,6 +20,7 @@ function gameView(game: Game, meId: string | null): GameView {
 
   return {
     id: game.id,
+    kind: game.kind,
     tableId: game.tableId,
     phase: game.phase,
     deadline: game.deadline,

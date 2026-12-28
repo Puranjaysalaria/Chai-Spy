@@ -272,6 +272,27 @@ strong { font-weight: 650; }
 .character .steam { animation: steam 2.6s ease-in-out infinite; }
 @keyframes steam { 0%, 100% { opacity: 0.25; transform: translateY(2px); } 50% { opacity: 0.55; transform: translateY(-2px); } }
 
+/* ---------- tournament ---------- */
+.table-badge { display: inline-block; font-size: 0.75rem; font-weight: 650; background: var(--ink); color: var(--paper); border-radius: 8px; padding: 1px 8px; margin-bottom: 2px; }
+.table-badge.final { background: var(--orange); }
+.tables-progress { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.tables-progress li { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 2px solid var(--line); border-radius: 12px; }
+.tables-progress li.mine { border-color: var(--orange); background: var(--orange-wash); }
+.table-name { font-weight: 650; min-width: 62px; }
+.table-faces { flex: 1; display: flex; flex-wrap: wrap; gap: 1px; }
+.pips { display: flex; gap: 4px; }
+.pips i { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--ink); background: var(--paper); }
+.pips i.on { background: var(--orange); }
+.scoreboard li.qualifying .rank { color: var(--orange-deep); }
+.scoreboard li.qualifying { background: var(--orange-wash); border-radius: 10px; padding: 2px 6px; margin: 0 -6px; }
+.finalists { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; width: 100%; }
+.finalist { display: flex; flex-direction: column; align-items: center; gap: 2px; background: var(--paper); border: var(--border); border-radius: var(--radius); padding: 12px 6px; box-shadow: var(--shadow-soft); animation: pop-in 0.45s cubic-bezier(0.3, 1.6, 0.6, 1) both; }
+.finalist strong { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.finalist small { color: var(--ink-soft); font-size: 0.78rem; }
+.countdown-big { font-size: 1.3rem; font-weight: 700; }
+.champion { background: var(--orange-wash); }
+.champion h2 { font-size: 1.8rem; }
+
 /* ---------- keyframes ---------- */
 @keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
 @keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.55; transform: scale(0.92); } }

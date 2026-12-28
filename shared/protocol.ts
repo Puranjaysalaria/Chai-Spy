@@ -55,6 +55,7 @@ export interface ClueView {
 
 export interface GameView {
   id: string;
+  kind: "casual" | "table" | "final";
   tableId: string;
   phase: GamePhase;
   deadline: number | null;

@@ -5,6 +5,7 @@ import { Avatar } from "./avatars";
 import { BallotBox, Confetti, Drum, PaperChit, Stamp } from "./fx";
 import { useCountdown } from "./net";
 import type { Ctx } from "./RoomScreen";
+import { FinalOverPanel, PredictCard, TableBadge, TableOverPanel, TablesProgress } from "./TournamentScreens";
 
 const DRUMROLL_MS = 2200;
 
@@ -45,14 +46,22 @@ export function GameScreen({ ctx }: { ctx: Ctx }) {
     <main className="screen game">
       <GameHeader ctx={ctx} g={g} />
       {ctx.view.watching && g.phase !== "over" && (
-        <div className="notice">You're watching this game. You'll be dealt in next game.</div>
+        <div className="notice">
+          {g.kind === "final"
+            ? "You're watching the final."
+            : g.kind === "table"
+              ? `Tournament in progress. You're watching Table ${g.tableId.slice(1)}.`
+              : "You're watching this game. You'll be dealt in next game."}
+        </div>
       )}
+      {g.kind === "final" && !g.seats.includes(ctx.meId) && <PredictCard ctx={ctx} g={g} />}
       {amGone && g.phase !== "over" && <div className="notice">You left this game. Watching until it ends.</div>}
       {amOut && g.canBet && g.phase !== "reveal" && <BetCard ctx={ctx} g={g} />}
       {amOut && !g.canBet && g.myBet && g.phase !== "over" && (
         <div className="notice">You bet on {ctx.byId[g.myBet]?.name}. Fingers crossed.</div>
       )}
       {screen}
+      {ctx.view.watching && g.kind === "table" && ctx.view.tournament && <TablesProgress ctx={ctx} t={ctx.view.tournament} />}
     </main>
   );
 }
@@ -84,9 +93,11 @@ function GameHeader({ ctx, g }: { ctx: Ctx; g: GameView }) {
     over: "Game over",
   };
   const showPeek = g.myRole && ["clues", "discuss", "vote"].includes(g.phase);
+  const t = ctx.view.tournament;
   return (
     <div className="game-header">
       <div>
+        {t && <TableBadge t={t} g={g} />}
         <div className="phase-label">{labels[g.phase]}</div>
         <div className="category">
           Category: <b>{g.category}</b>
@@ -325,13 +336,22 @@ function Discuss({ ctx, g }: { ctx: Ctx; g: GameView }) {
         {g.tieStreak === 1 && <p className="warn">Last vote was a tie. Another tie and the impostor wins!</p>}
       </div>
       <ClueBoard ctx={ctx} g={g} />
-      {ctx.isHost && (
-        <div className="action-bar">
-          <button className="btn big" onClick={() => ctx.room.act({ type: "skipDiscussion" })}>
-            Vote now
+      <div className="action-bar">
+        {g.alive.includes(ctx.meId) && (
+          <button
+            className="btn primary big"
+            disabled={g.ready.includes(ctx.meId)}
+            onClick={() => ctx.room.act({ type: "ready" })}
+          >
+            {g.ready.includes(ctx.meId) ? `Ready (${g.ready.length}/${g.alive.length})` : "Ready to vote"}
           </button>
-        </div>
-      )}
+        )}
+        {ctx.isHost && g.seats.includes(ctx.meId) && (
+          <button className="btn small" onClick={() => ctx.room.act({ type: "skipDiscussion" })}>
+            Host: start the vote now
+          </button>
+        )}
+      </div>
     </section>
   );
 }
@@ -583,6 +603,10 @@ function Over({ ctx, g }: { ctx: Ctx; g: GameView }) {
         </div>
       )}
 
+      {g.kind === "table" && ctx.view.tournament && <TableOverPanel ctx={ctx} g={g} t={ctx.view.tournament} />}
+      {g.kind === "final" && ctx.view.tournament && <FinalOverPanel ctx={ctx} g={g} />}
+
+      {g.kind === "casual" && (
       <div className="card">
         <h3>Scores</h3>
         <ol className="scoreboard">
@@ -596,8 +620,9 @@ function Over({ ctx, g }: { ctx: Ctx; g: GameView }) {
           ))}
         </ol>
       </div>
+      )}
 
-      {ctx.isHost ? (
+      {g.kind !== "casual" ? null : ctx.isHost ? (
         <div className="action-bar stack">
           <button className="btn primary big" onClick={() => ctx.room.act({ type: "start" })}>
             Play again

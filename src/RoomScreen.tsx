@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import QRCode from "qrcode";
 import { MAX_TABLE, MIN_PLAYERS } from "../shared/engine";
+import { GAMES_PER_TABLE } from "../shared/tournament";
 import type { PublicPlayer, View } from "../shared/protocol";
 import type { Settings } from "../shared/types";
 import { computeTitles, rankByScore } from "../shared/titles";
 import { navigate } from "./App";
 import { AVATARS, Avatar } from "./avatars";
 import { GameScreen } from "./GameScreens";
+import { QualifyScreen } from "./TournamentScreens";
 import { type Room, getProfile, saveProfile, useRoom } from "./net";
 import { setMuted, useMuted } from "./sound";
 import { useGameSounds } from "./useGameSounds";
@@ -38,6 +40,7 @@ export function RoomScreen({ code }: { code: string }) {
   else {
     const ctx: Ctx = { view, room, meId: view.meId, isHost: view.hostId === view.meId, byId };
     if (view.mode === "podium") body = <Podium ctx={ctx} />;
+    else if (view.mode === "tournament" && view.tournament?.stage === "qualify") body = <QualifyScreen ctx={ctx} />;
     else if (view.game) body = <GameScreen ctx={ctx} />;
     else body = <Lobby ctx={ctx} />;
   }
@@ -179,7 +182,8 @@ function Lobby({ ctx }: { ctx: Ctx }) {
   }, [url]);
 
   const n = present.length;
-  const canStart = n >= MIN_PLAYERS && n <= MAX_TABLE;
+  const canStart = n >= MIN_PLAYERS;
+  const tables = Math.ceil(n / MAX_TABLE);
 
   return (
     <main className="screen">
@@ -208,13 +212,15 @@ function Lobby({ ctx }: { ctx: Ctx }) {
         {isHost ? (
           <>
             <button className="btn primary big" disabled={!canStart} onClick={() => room.act({ type: "start" })}>
-              Start game
+              {n > MAX_TABLE ? `Start tournament · ${tables} tables` : "Start game"}
             </button>
-            {!canStart && (
-              <p className="hint">
-                {n < MIN_PLAYERS ? `Need ${MIN_PLAYERS - n} more to start` : `Max ${MAX_TABLE} per table for now`}
-              </p>
-            )}
+            <p className="hint center">
+              {n < MIN_PLAYERS
+                ? `Need ${MIN_PLAYERS - n} more to start`
+                : n > MAX_TABLE
+                  ? `Each table plays ${GAMES_PER_TABLE} games, then the best meet in a final.`
+                  : `${MAX_TABLE + 1}+ players makes it a tournament.`}
+            </p>
           </>
         ) : (
           <p className="hint">Waiting for the host to start…</p>
@@ -309,12 +315,28 @@ function Segmented<T extends string | number>(props: {
 
 function Podium({ ctx }: { ctx: Ctx }) {
   const { view, isHost, room, byId } = ctx;
-  const ranked = rankByScore(view.players.filter((p) => p.stats.gamesPlayed > 0));
+  const t = view.tournament;
+  const played = view.players.filter((p) => p.stats.gamesPlayed > 0);
+  // In a tournament the standings come from the server: finalists first.
+  const ranked =
+    t && t.standings.length
+      ? t.standings
+          .map((id) => played.find((p) => p.id === id))
+          .filter((p): p is PublicPlayer => !!p)
+          .map((p, i) => ({ ...p, rank: i + 1 }))
+      : rankByScore(played);
   const titles = computeTitles(ranked);
+  // Crystal Ball: a correct crowd predictor, preferring someone without an award yet.
+  const callers = t ? Object.entries(t.crowd).filter(([, n]) => n > 0).map(([id]) => id) : [];
+  const awarded = new Set(titles.map((x) => x.playerId));
+  const caller = callers.find((id) => !awarded.has(id)) ?? callers[0];
+  if (caller) {
+    titles.push({ key: "crowd", title: "Crystal Ball", blurb: "Called the final's impostor from the crowd", playerId: caller });
+  }
   const top = ranked.slice(0, 3);
   return (
     <main className="screen">
-      <h2 className="center">Final standings</h2>
+      <h2 className="center">{t ? "Tournament results" : "Final standings"}</h2>
       <div className="podium">
         {[1, 0, 2].map((i) =>
           top[i] ? (

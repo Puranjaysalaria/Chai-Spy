@@ -27,7 +27,19 @@ const fail = (msg: string) => {
   if (failures.length < 50) failures.push(msg);
 };
 
+/** --join CODE: fill seats in a human-hosted game and play along until killed. */
+async function joinOnly(code: string) {
+  const bots = Array.from(
+    { length: players },
+    (_, i) => new Bot({ base, code, name: `Bot ${i + 1}`, avatar: (i + 1) % 10, delay: [600, 2500], chaos }),
+  );
+  for (const b of bots) await b.connect();
+  console.log(`${players} bots joined ${code}; playing until you stop this script`);
+}
+
 async function main() {
+  const joinCode = arg("join", "");
+  if (joinCode) return joinOnly(joinCode.toUpperCase());
   const t0 = Date.now();
   const code = await createEvent(base);
   console.log(`event ${code} at ${base} — ${players} bots, ${games} game(s), chaos ${chaos}`);

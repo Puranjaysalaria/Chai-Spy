@@ -8,6 +8,8 @@ import { navigate } from "./App";
 import { AVATARS, Avatar } from "./avatars";
 import { GameScreen } from "./GameScreens";
 import { type Room, getProfile, saveProfile, useRoom } from "./net";
+import { setMuted, useMuted } from "./sound";
+import { useGameSounds } from "./useGameSounds";
 
 export interface Ctx {
   view: View;
@@ -20,6 +22,7 @@ export interface Ctx {
 export function RoomScreen({ code }: { code: string }) {
   const room = useRoom(code);
   const { view, needJoin, status } = room;
+  useGameSounds(view);
 
   useEffect(() => {
     if (!room.error) return;
@@ -65,6 +68,7 @@ function TopBar({ code, room }: { code: string; room: Room }) {
     <header className="topbar">
       <span className="topbar-code">{code}</span>
       <span className="spacer" />
+      <MuteButton />
       {joined && (
         <button
           className="btn small ghost"
@@ -78,6 +82,31 @@ function TopBar({ code, room }: { code: string; room: Room }) {
         </button>
       )}
     </header>
+  );
+}
+
+export function MuteButton() {
+  const muted = useMuted();
+  return (
+    <button
+      className="icon-btn"
+      onClick={() => setMuted(!muted)}
+      aria-label={muted ? "Turn sound on" : "Mute sound"}
+      aria-pressed={muted}
+      title={muted ? "Sound off" : "Sound on"}
+    >
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor" />
+        {muted ? (
+          <path d="M16 9.5l5 5M21 9.5l-5 5" />
+        ) : (
+          <>
+            <path d="M15.5 9a4 4 0 0 1 0 6" />
+            <path d="M18 6.5a7.5 7.5 0 0 1 0 11" />
+          </>
+        )}
+      </svg>
+    </button>
   );
 }
 

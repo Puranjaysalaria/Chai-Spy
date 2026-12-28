@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Avatar, CastGallery } from "./avatars";
-import { RoomScreen } from "./RoomScreen";
+import { MuteButton, RoomScreen } from "./RoomScreen";
 
 function codeFromPath(path: string): string | null {
   const m = path.match(/^\/(?:e|j)\/([A-Za-z]{5})\/?$/);
@@ -83,6 +83,9 @@ function Home() {
 
   return (
     <main className="screen center home">
+      <div className="home-corner">
+        <MuteButton />
+      </div>
       <div className="hero" aria-hidden>
         <Avatar index={1} size={84} mood="smug" bob />
         <Avatar index={0} size={104} mood="happy" bob />

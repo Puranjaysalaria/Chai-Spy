@@ -64,6 +64,7 @@ function TopBar({ code, room }: { code: string; room: Room }) {
   return (
     <header className="topbar">
       <span className="topbar-code">{code}</span>
+      <span className="spacer" />
       {joined && (
         <button
           className="btn small ghost"
@@ -124,7 +125,7 @@ function ProfileScreen({ room, code }: { room: Room; code: string }) {
               aria-label={a.name}
               aria-pressed={avatar === i}
             >
-              <Avatar index={i} size={48} />
+              <Avatar index={i} size={52} mood={avatar === i ? "excited" : "happy"} />
               <small>{a.name}</small>
             </button>
           ))}
@@ -197,7 +198,7 @@ function Lobby({ ctx }: { ctx: Ctx }) {
 export function PlayerRow({ p, host, me, extra }: { p: PublicPlayer; host?: boolean; me?: boolean; extra?: React.ReactNode }) {
   return (
     <li className={`player-row ${p.connected ? "" : "offline"}`}>
-      <Avatar index={p.avatar} size={36} />
+      <Avatar index={p.avatar} size={40} mood={p.connected ? "happy" : "sleepy"} />
       <span className="player-name">
         {p.name}
         {me && <em> (you)</em>}
@@ -289,7 +290,7 @@ function Podium({ ctx }: { ctx: Ctx }) {
         {[1, 0, 2].map((i) =>
           top[i] ? (
             <div key={top[i].id} className={`podium-step step-${i + 1}`}>
-              <Avatar index={top[i].avatar} size={i === 0 ? 72 : 56} />
+              <Avatar index={top[i].avatar} size={i === 0 ? 84 : 64} mood={i === 0 ? "excited" : "happy"} bob />
               <strong>{top[i].name}</strong>
               <span>{top[i].score} pts</span>
               <div className="step-block">{top[i].rank}</div>

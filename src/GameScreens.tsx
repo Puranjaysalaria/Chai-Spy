@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { GameView } from "../shared/protocol";
-import { MAX_CLUE, REVEAL_MS } from "../shared/engine";
+import { CHIT_MS, GUESS_MS, MAX_CLUE, PEEK_MS, REVEAL_MS, VOTE_MS } from "../shared/engine";
 import { Avatar } from "./avatars";
 import { useCountdown } from "./net";
 import type { Ctx } from "./RoomScreen";
@@ -56,8 +56,22 @@ export function GameScreen({ ctx }: { ctx: Ctx }) {
   );
 }
 
+function phaseSeconds(ctx: Ctx, g: GameView): number {
+  const s = ctx.view.settings;
+  const table: Record<string, number> = {
+    chits: CHIT_MS / 1000,
+    peek: PEEK_MS / 1000,
+    clues: s.clueSeconds,
+    discuss: s.discussSeconds,
+    vote: VOTE_MS / 1000,
+    guess: GUESS_MS / 1000,
+  };
+  return table[g.phase] ?? 30;
+}
+
 function GameHeader({ ctx, g }: { ctx: Ctx; g: GameView }) {
   const left = useCountdown(g.deadline, ctx.room.offset);
+  const total = phaseSeconds(ctx, g);
   const labels: Record<string, string> = {
     chits: "Pick a chit",
     peek: "Peek",
@@ -73,10 +87,21 @@ function GameHeader({ ctx, g }: { ctx: Ctx; g: GameView }) {
     <div className="game-header">
       <div>
         <div className="phase-label">{labels[g.phase]}</div>
-        <div className="category">Category: {g.category}</div>
+        <div className="category">
+          Category: <b>{g.category}</b>
+        </div>
       </div>
       {showPeek && <MiniPeek g={g} />}
-      {left !== null && g.phase !== "reveal" && <div className={`timer ${left <= 5 ? "urgent" : ""}`}>{left}</div>}
+      {left !== null && g.phase !== "reveal" && (
+        <div
+          className={`timer ${left <= 5 ? "urgent" : ""}`}
+          style={{ "--p": Math.min(1, left / total) } as React.CSSProperties}
+          role="timer"
+          aria-label={`${left} seconds left`}
+        >
+          <span>{left}</span>
+        </div>
+      )}
     </div>
   );
 }
@@ -157,7 +182,16 @@ function Peek({ ctx, g }: { ctx: Ctx; g: GameView }) {
   return (
     <section className="center stack">
       <button className="peek-pad" {...handlers} aria-label="Hold to see your word">
-        {held ? <RoleCard g={g} /> : <span className="peek-cover">Hold to peek</span>}
+        {held ? (
+          <RoleCard g={g} />
+        ) : (
+          <span className="peek-cover">
+            <span className="finger" aria-hidden>
+              👆
+            </span>
+            Hold to peek
+          </span>
+        )}
       </button>
       <p className="hint">Cover your screen. Let go to hide.</p>
       {ready ? (
@@ -222,7 +256,8 @@ function Clues({ ctx, g }: { ctx: Ctx; g: GameView }) {
     <section className="stack">
       <TurnStrip ctx={ctx} g={g} />
       {mine ? (
-        <div className="card your-turn">
+        <div className="card your-turn center">
+          <Avatar index={ctx.byId[ctx.meId]?.avatar ?? 0} size={64} mood="excited" bob />
           <h2>Your turn!</h2>
           {typed ? (
             <form
@@ -256,8 +291,9 @@ function Clues({ ctx, g }: { ctx: Ctx; g: GameView }) {
         </div>
       ) : (
         <div className="card center">
-          <Avatar index={p?.avatar ?? 0} size={56} />
+          <Avatar index={p?.avatar ?? 0} size={72} mood="thinking" bob />
           <h3>{p?.name ?? "…"} is giving a clue</h3>
+          <p className="hint">{ctx.view.settings.clueMode === "spoken" ? "Listen closely…" : "Watch the board…"}</p>
         </div>
       )}
       <ClueBoard ctx={ctx} g={g} />
@@ -418,7 +454,9 @@ function Tally({ ctx, tally }: { ctx: Ctx; tally: Record<string, number> }) {
         <li key={id}>
           <Avatar index={ctx.byId[id]?.avatar ?? 0} size={24} />
           <span className="player-name">{ctx.byId[id]?.name}</span>
-          <span>{"●".repeat(n)}</span>
+          <span className="dots" aria-label={`${n} votes`}>
+            {"●".repeat(n)}
+          </span>
         </li>
       ))}
     </ul>
@@ -432,7 +470,7 @@ function Guess({ ctx, g }: { ctx: Ctx; g: GameView }) {
   if (g.myRole !== "impostor")
     return (
       <section className="center stack">
-        <Avatar index={imp?.avatar ?? 0} size={80} mood="thinking" />
+        <Avatar index={imp?.avatar ?? 0} size={96} mood="thinking" bob />
         <h2>{imp?.name} is guessing the word…</h2>
         <p className="hint">If they get it right, they steal the win.</p>
       </section>
@@ -493,7 +531,9 @@ function Over({ ctx, g }: { ctx: Ctx; g: GameView }) {
   return (
     <section className="stack">
       <div className="card center">
-        <h2>{g.winner === "impostor" ? "Impostor wins!" : g.winner === "insiders" ? "Insiders win!" : "Game cancelled"}</h2>
+        <h2 className="winner-banner">
+          {g.winner === "impostor" ? "Impostor wins!" : g.winner === "insiders" ? "Insiders win!" : "Game cancelled"}
+        </h2>
         <p>{g.endReason && END_TEXT[g.endReason]}</p>
         {imp && (
           <div className="unmask">

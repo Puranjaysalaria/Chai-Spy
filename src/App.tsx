@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Avatar, CastGallery } from "./avatars";
 import { RoomScreen } from "./RoomScreen";
 
 function codeFromPath(path: string): string | null {
@@ -19,6 +20,7 @@ export function App() {
     return () => window.removeEventListener("popstate", on);
   }, []);
 
+  if (path === "/cast") return <CastGallery />;
   const code = codeFromPath(path);
   if (code) return <RoomGate code={code} />;
   return <Home />;
@@ -81,7 +83,14 @@ function Home() {
 
   return (
     <main className="screen center home">
-      <h1 className="logo">Chai Spy</h1>
+      <div className="hero" aria-hidden>
+        <Avatar index={1} size={84} mood="smug" bob />
+        <Avatar index={0} size={104} mood="happy" bob />
+        <Avatar index={3} size={84} mood="thinking" bob />
+      </div>
+      <h1 className="logo">
+        Chai <span>Spy</span>
+      </h1>
       <p className="tagline">Everyone knows the word. Except one.</p>
       {mode === "menu" ? (
         <div className="stack">

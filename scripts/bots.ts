@@ -23,6 +23,8 @@ const spoken = process.argv.includes("--spoken");
 const timeoutMs = Number(arg("timeout", "600")) * 1000;
 
 const failures: string[] = [];
+const roleSeen = new Map<string, Map<string, string>>(); // gameId -> playerId -> role
+const words = new Map<string, string>(); // gameId -> word (learned from insiders)
 const fail = (msg: string) => {
   if (failures.length < 50) failures.push(msg);
 };
@@ -58,8 +60,6 @@ async function main() {
   host.command({ type: "setSettings", settings: { clueSeconds: 10, discussSeconds: 15, clueMode: spoken ? "spoken" : "typed" } });
 
   // Invariant checks on every view any bot receives.
-  const roleSeen = new Map<string, Map<string, string>>(); // gameId -> playerId -> role
-  const words = new Map<string, string>(); // gameId -> word (learned from insiders)
   for (const b of bots) {
     b.onView = (bot) => {
       const g = bot.view?.game;
@@ -83,6 +83,21 @@ async function main() {
     };
   }
 
+  if (players > 8) {
+    await runTournament(bots, host, t0);
+  } else {
+    await runTable(host);
+  }
+
+  for (const [gameId, roles] of roleSeen) {
+    const impostors = [...roles.values()].filter((r) => r === "impostor").length;
+    if (impostors !== 1) fail(`${gameId}: ${impostors} bots saw themselves as impostor`);
+  }
+  console.log(`checked ${roleSeen.size} games for role secrecy`);
+  await finish(bots, host, t0);
+}
+
+async function runTable(host: Bot) {
   let played = 0;
   let lastGame = "";
   host.command({ type: "start" });
@@ -101,12 +116,50 @@ async function main() {
     timeoutMs,
     "games to finish",
   );
+}
 
-  for (const [gameId, roles] of roleSeen) {
-    const impostors = [...roles.values()].filter((r) => r === "impostor").length;
-    if (impostors > 1) fail(`${gameId}: ${impostors} bots saw themselves as impostor`);
-  }
+async function runTournament(bots: Bot[], host: Bot, t0: number) {
+  host.command({ type: "start" });
+  await waitFor(() => host.view?.mode === "tournament", 10000, "tournament to start");
+  const t = () => host.view!.tournament!;
+  const n = bots.length;
+  const seated = t().tables.reduce((a, x) => a + x.players.length, 0);
+  console.log(`tournament: ${seated} seated at ${t().tables.length} tables of ${t().tables.map((x) => x.players.length).join("/")}`);
+  if (seated !== n) fail(`only ${seated} of ${n} bots were seated`);
+  if (t().tables.length !== Math.ceil(seated / 8)) fail(`expected ${Math.ceil(seated / 8)} tables, got ${t().tables.length}`);
 
+  let lastLine = "";
+  await waitFor(
+    () => {
+      const v = host.view!;
+      const tv = v.tournament;
+      if (!tv) return false;
+      const line = `  [${((Date.now() - t0) / 1000).toFixed(0)}s] stage ${tv.stage}, games done ${v.gamesPlayed}, tables ${tv.tables.map((x) => x.gamesPlayed).join("")}`;
+      if (line.replace(/\[\d+s\] /, "") !== lastLine.replace(/\[\d+s\] /, "")) {
+        console.log(line);
+        lastLine = line;
+      }
+      return v.mode === "podium";
+    },
+    timeoutMs,
+    "the podium",
+  );
+
+  const tv = t();
+  for (const x of tv.tables) if (x.gamesPlayed !== tv.gamesPerTable) fail(`table ${x.id} played ${x.gamesPlayed} games`);
+  const expected = Math.min(8, tv.tables.length * tv.qualifiersPerTable);
+  if (tv.finalists.length !== expected) fail(`expected ${expected} finalists, got ${tv.finalists.length}`);
+  if (tv.standings.length !== seated) fail(`standings has ${tv.standings.length} of ${seated}`);
+  const name = (id: string) => host.view!.players.find((p) => p.id === id)?.name ?? id;
+  console.log(`finalists: ${tv.finalists.map(name).join(", ")}${tv.byDraw.length ? ` (by draw: ${tv.byDraw.map(name).join(", ")})` : ""}`);
+  const preds = tv.predictions ?? {};
+  const crowdTotal = Object.values(tv.crowd).reduce((a, b) => a + b, 0);
+  console.log(`predictions: ${Object.keys(preds).length} watchers, ${crowdTotal} correct`);
+  if (Object.keys(preds).length < n - tv.finalists.length - 2) fail(`only ${Object.keys(preds).length} predictions`);
+  console.log(`champion: ${name(tv.standings[0])}`);
+}
+
+async function finish(bots: Bot[], host: Bot, t0: number) {
   await new Promise((r) => setTimeout(r, 500));
   const scoreKey = (b: Bot) =>
     JSON.stringify(b.view?.players.map((p) => [p.id, p.score]).sort());

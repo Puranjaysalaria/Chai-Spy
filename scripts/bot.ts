@@ -100,7 +100,11 @@ export class Bot {
   private play(v: View): void {
     const me = this.playerId;
     const g = v.game;
-    if (!me || !g || v.watching) return;
+    if (!me || !g) return;
+    if (v.tournament?.canPredict && g.kind === "final") {
+      this.act(`${g.id}:predict`, { type: "predict", targetId: pick(g.seats) });
+    }
+    if (v.watching) return;
     const k = `${g.id}:${g.phase}:${g.round}:${g.turnIndex}`;
     switch (g.phase) {
       case "chits":
@@ -118,7 +122,10 @@ export class Bot {
         }
         break;
       case "discuss":
-        if (this.isHost) this.act(k, { type: "skipDiscussion" });
+        if (g.alive.includes(me) && !g.ready.includes(me)) this.act(k, { type: "ready" });
+        break;
+      case "over":
+        if (g.kind === "table" && g.deadline !== null && !g.ready.includes(me)) this.act(k, { type: "ready" });
         break;
       case "vote":
         if (g.alive.includes(me) && !g.voted.includes(me)) {

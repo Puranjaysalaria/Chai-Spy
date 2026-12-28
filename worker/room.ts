@@ -17,6 +17,12 @@ const rng: Rng = () => {
   return buf[0] / 4294967296;
 };
 
+/** Fill in fields added after an event was saved, so older events keep working. */
+function upgrade(state: EventState): void {
+  state.tournament ??= null;
+  for (const g of Object.values(state.games)) g.kind ??= "casual";
+}
+
 /** One Durable Object per event. It owns roles, timers, votes and scores. */
 export class EventRoom extends DurableObject<Env> {
   private state: EventState | null = null;
@@ -25,6 +31,7 @@ export class EventRoom extends DurableObject<Env> {
     super(ctx, env);
     ctx.blockConcurrencyWhile(async () => {
       this.state = (await ctx.storage.get<EventState>("state")) ?? null;
+      if (this.state) upgrade(this.state);
     });
   }
 

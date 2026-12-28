@@ -1,7 +1,7 @@
 // Tournament for 9+ players: balanced tables play 3 games each, the best reach a final,
 // everyone else watches the final and predicts the impostor.
 
-import { MAX_TABLE, MIN_PLAYERS, createGame, shuffle } from "./engine";
+import { MAX_TABLE, MIN_PLAYERS, createGame, isPresent, shuffle } from "./engine";
 import type { EventState, Game, Rng, Tournament } from "./types";
 
 export const GAMES_PER_TABLE = 3;
@@ -26,9 +26,9 @@ export function qualifiersPerTable(tableCount: number): number {
   return tableCount > 4 ? 1 : 2;
 }
 
-function eligible(state: EventState, id: string): boolean {
+function eligible(state: EventState, id: string, now: number): boolean {
   const p = state.players[id];
-  return !!p && p.connected && !p.left;
+  return !!p && isPresent(p, now);
 }
 
 /** Higher table points first; ties broken by the hidden random draw. */
@@ -42,7 +42,7 @@ function wonOnDraw(t: Tournament, picked: string[], rest: string[]): string[] {
   return picked.filter((id) => rest.some((r) => pts(r) === pts(id)));
 }
 
-export function pickFinalists(state: EventState): { finalists: string[]; byDraw: string[] } {
+export function pickFinalists(state: EventState, now: number): { finalists: string[]; byDraw: string[] } {
   const t = state.tournament!;
   const cmp = rank(t);
   const k = qualifiersPerTable(t.tables.length);
@@ -50,7 +50,7 @@ export function pickFinalists(state: EventState): { finalists: string[]; byDraw:
   const byDraw = new Set<string>();
 
   for (const table of t.tables) {
-    const ranked = table.players.filter((id) => eligible(state, id)).sort(cmp);
+    const ranked = table.players.filter((id) => eligible(state, id, now)).sort(cmp);
     const top = ranked.slice(0, k);
     wonOnDraw(t, top, ranked.slice(k)).forEach((id) => byDraw.add(id));
     picks.push(...top);
@@ -64,7 +64,7 @@ export function pickFinalists(state: EventState): { finalists: string[]; byDraw:
 
   if (picks.length < MIN_PLAYERS) {
     // Not enough qualifiers left (people went home): top up with the best of the rest.
-    const rest = state.order.filter((id) => eligible(state, id) && !picks.includes(id)).sort(cmp);
+    const rest = state.order.filter((id) => eligible(state, id, now) && !picks.includes(id)).sort(cmp);
     picks.push(...rest.slice(0, MIN_PLAYERS - picks.length));
   }
 
@@ -125,7 +125,7 @@ export function onGameEnd(state: EventState, game: Game, now: number): void {
 function maybeQualify(state: EventState, now: number): void {
   const t = state.tournament!;
   if (t.stage !== "tables" || !t.tables.every((x) => x.done)) return;
-  const { finalists, byDraw } = pickFinalists(state);
+  const { finalists, byDraw } = pickFinalists(state, now);
   t.finalists = finalists;
   t.byDraw = byDraw;
   t.stage = "qualify";
@@ -138,7 +138,7 @@ export function advanceAfterOver(state: EventState, game: Game, now: number, rng
   if (!t || game.kind !== "table" || t.stage !== "tables") return;
   const table = t.tables.find((x) => x.id === game.tableId);
   if (!table || table.done) return;
-  const available = table.players.filter((id) => eligible(state, id));
+  const available = table.players.filter((id) => eligible(state, id, now));
   if (available.length < MIN_PLAYERS) {
     table.done = true;
     maybeQualify(state, now);
@@ -149,8 +149,8 @@ export function advanceAfterOver(state: EventState, game: Game, now: number, rng
 
 export function startFinal(state: EventState, now: number, rng: Rng): void {
   const t = state.tournament!;
-  if (t.finalists.some((id) => !eligible(state, id))) {
-    const { finalists, byDraw } = pickFinalists(state);
+  if (t.finalists.some((id) => !eligible(state, id, now))) {
+    const { finalists, byDraw } = pickFinalists(state, now);
     t.finalists = finalists;
     t.byDraw = byDraw;
   }

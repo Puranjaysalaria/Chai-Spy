@@ -247,6 +247,22 @@ describe("leaving and reconnecting", () => {
     expect(h.state.players[p].score).toBe(7);
   });
 
+  it("seats someone who is away for a few seconds when the game starts", () => {
+    const h = setup(5);
+    setConnected(h.state, h.ids[4], false, h.now);
+    h.now += 10_000;
+    h.ok(h.ids[0], { type: "start" });
+    expect(h.game().seats).toContain(h.ids[4]);
+  });
+
+  it("does not seat someone who has been gone a while", () => {
+    const h = setup(5);
+    setConnected(h.state, h.ids[4], false, h.now);
+    h.now += 60_000;
+    h.ok(h.ids[0], { type: "start" });
+    expect(h.game().seats).not.toContain(h.ids[4]);
+  });
+
   it("deduplicates names", () => {
     const h = setup(2);
     const a = addPlayer(h.state, "p0", 1, h.now, h.rng);

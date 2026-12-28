@@ -15,6 +15,8 @@ export const REVEAL_MS = 5_000;
 export const GUESS_MS = 20_000;
 export const HOST_GRACE_MS = 30_000;
 export const LEAVE_GRACE_MS = 120_000;
+/** Someone away for less than this (screen lock, refresh) still counts as present when seating a game. */
+export const PRESENT_GRACE_MS = 30_000;
 export const MAX_NAME = 16;
 export const MAX_CLUE = 40;
 export const AVATAR_COUNT = 10;
@@ -369,12 +371,15 @@ export function endGame(state: EventState, game: Game, winner: Winner | null, re
   onGameEnd(state, game, now);
 }
 
-/** Who may be seated in the next game: present, not left. */
-export function availablePlayers(state: EventState): string[] {
-  return state.order.filter((id) => {
-    const p = state.players[id];
-    return p.connected && !p.left;
-  });
+/** Present = connected, or away only briefly; never someone who pressed Leave. */
+export function isPresent(p: Player, now: number): boolean {
+  if (p.left) return false;
+  return p.connected || (p.disconnectedAt !== null && now - p.disconnectedAt < PRESENT_GRACE_MS);
+}
+
+/** Who may be seated in the next game. */
+export function availablePlayers(state: EventState, now: number): string[] {
+  return state.order.filter((id) => isPresent(state.players[id], now));
 }
 
 /** Removes a player from a running game (left or timed out). */
@@ -459,7 +464,7 @@ export function applyAction(state: EventState, playerId: string, action: Action,
       const running = Object.values(state.games).some((g) => g.phase !== "over");
       if (running) return "A game is already running.";
       if (state.mode !== "lobby" && state.mode !== "table") return "Can't start now.";
-      const players = availablePlayers(state);
+      const players = availablePlayers(state, now);
       if (players.length < MIN_PLAYERS) return `Need at least ${MIN_PLAYERS} players.`;
       if (players.length > MAX_TABLE) {
         startTournament(state, players, now, rng);

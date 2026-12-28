@@ -142,7 +142,7 @@ describe("qualifying", () => {
     // distinct points, scrambled across seats
     h.ids.forEach((id, i) => (h.state.tournament!.tablePoints[id] = (i * 7) % 15));
     const h0 = (id: string) => h.state.tournament!.tablePoints[id];
-    const { finalists } = pickFinalists(h.state);
+    const { finalists } = pickFinalists(h.state, h.now);
     expect(finalists).toHaveLength(6);
     for (const table of h.state.tournament!.tables) {
       const best = table.players.slice().sort((a, b) => h0(b) - h0(a)).slice(0, 2);
@@ -153,12 +153,12 @@ describe("qualifying", () => {
   it("takes the top 1 per table with more than 4 tables", () => {
     expect(qualifiersPerTable(5)).toBe(1);
     const h = fake([5, 5, 5, 5, 5], () => 0);
-    expect(pickFinalists(h.state).finalists).toHaveLength(5);
+    expect(pickFinalists(h.state, h.now).finalists).toHaveLength(5);
   });
 
   it("never has more than 8 finalists", () => {
     const h = fake(Array(12).fill(6), () => 0);
-    const { finalists } = pickFinalists(h.state);
+    const { finalists } = pickFinalists(h.state, h.now);
     expect(finalists).toHaveLength(MAX_FINALISTS);
     expect(new Set(finalists.map((id) => h.state.tournament!.tables.find((t) => t.players.includes(id))!.id)).size).toBe(8);
   });
@@ -167,7 +167,7 @@ describe("qualifying", () => {
     const h = fake([4, 4], () => 3, () => 0); // everyone tied on points
     const [a, b, c, d] = h.state.tournament!.tables[0].players;
     Object.assign(h.state.tournament!.draw, { [a]: 0.1, [b]: 0.9, [c]: 0.5, [d]: 0.7 });
-    const { finalists, byDraw } = pickFinalists(h.state);
+    const { finalists, byDraw } = pickFinalists(h.state, h.now);
     expect(finalists).toContain(b);
     expect(finalists).toContain(d);
     expect(finalists).not.toContain(a);
@@ -180,7 +180,7 @@ describe("qualifying", () => {
     h.state.tournament!.tablePoints[a] = 6;
     h.state.tournament!.tablePoints[b] = 4;
     h.state.tournament!.draw[a] = 0.01;
-    const { finalists, byDraw } = pickFinalists(h.state);
+    const { finalists, byDraw } = pickFinalists(h.state, h.now);
     expect(finalists.slice(0, 2)).toEqual([a, b]);
     expect(byDraw).not.toContain(a);
     expect(byDraw).not.toContain(b);
@@ -193,7 +193,7 @@ describe("qualifying", () => {
     h.state.players[a].left = true;
     h.state.tournament!.tablePoints[b] = 5;
     h.state.tournament!.tablePoints[c] = 4;
-    const { finalists } = pickFinalists(h.state);
+    const { finalists } = pickFinalists(h.state, h.now);
     expect(finalists).not.toContain(a);
     expect(finalists).toEqual(expect.arrayContaining([b, c]));
   });

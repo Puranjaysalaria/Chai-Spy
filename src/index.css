@@ -211,6 +211,65 @@ strong { font-weight: 650; }
 .titles span { font-size: 0.85rem; color: var(--ink-soft); }
 .rank { width: 22px; font-weight: 700; text-align: center; }
 
+/* ---------- chits: paper that flips ---------- */
+.chits { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px 12px; width: 100%; margin-top: 18px; perspective: 900px; }
+.chit { --r: 0deg; --d: 0ms; position: relative; aspect-ratio: 3 / 4; border: 0; padding: 0; background: none; cursor: pointer; transform: rotate(var(--r)); animation: deal 0.5s cubic-bezier(0.25, 1.3, 0.5, 1) var(--d) both; }
+.chit:disabled { cursor: default; }
+.chit-inner { position: absolute; inset: 0; transform-style: preserve-3d; transition: transform 0.6s cubic-bezier(0.3, 1.3, 0.5, 1); }
+.chit-face { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; border: 3px solid var(--ink); border-radius: 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; box-shadow: 0 4px 0 var(--ink); }
+.chit-front { background: #fff3dd; background-image: linear-gradient(135deg, transparent 75%, #f2d6ad 75%, #f2d6ad 78%, var(--cream) 78%); }
+.chit-front svg { width: 80%; height: 80%; }
+.chit-back { background: var(--orange); color: #fff; transform: rotateY(180deg); font-size: 0.85rem; }
+.chit:not(:disabled):hover .chit-inner, .chit:not(:disabled):focus-visible .chit-inner { transform: translateY(-4px) rotate(-2deg); }
+.chit:not(:disabled):active .chit-inner { transform: translateY(2px) scale(0.97); }
+.chit.mine .chit-inner { transform: rotateY(180deg) scale(1.06); }
+.chit.taken:not(.mine) .chit-inner { opacity: 0.3; transform: translateY(8px) scale(0.85); filter: grayscale(1); transition: all 0.45s ease-in; }
+@keyframes deal { from { opacity: 0; transform: translateY(-60px) rotate(calc(var(--r) * 4)) scale(0.6); } to { opacity: 1; transform: rotate(var(--r)); } }
+
+/* ---------- ballot box ---------- */
+.ballot { position: relative; display: flex; flex-direction: column; align-items: center; padding-top: 70px; }
+.ballot-box { width: 150px; height: 125px; overflow: visible; }
+.ballot-box.thud { animation: thud 0.35s ease-out 0.45s; }
+.ballot-slips { position: absolute; top: 0; left: 50%; width: 0; height: 0; }
+.slip { position: absolute; left: -16px; top: 0; width: 32px; height: 40px; background: var(--paper); border: 2.5px solid var(--ink); border-radius: 4px; background-image: repeating-linear-gradient(transparent 0 8px, var(--line) 8px 10px); animation: slip-drop 0.75s cubic-bezier(0.5, 0, 0.75, 0) forwards; }
+.ballot-count { margin-top: 6px; font-weight: 600; color: var(--ink-soft); }
+@keyframes slip-drop { 0% { transform: translateY(-20px) rotate(-14deg); opacity: 0; } 20% { opacity: 1; } 70% { transform: translateY(78px) rotate(3deg) scaleY(1); opacity: 1; } 100% { transform: translateY(96px) rotate(0) scaleY(0.2); opacity: 0; } }
+@keyframes thud { 0%, 100% { transform: none; } 30% { transform: scale(1.06, 0.94); } 60% { transform: scale(0.98, 1.03); } }
+
+/* ---------- drumroll & unmasking ---------- */
+.drum { width: 130px; height: 120px; overflow: visible; }
+.drum .stick { transform-box: fill-box; }
+.stick-l { transform-origin: 30px 8px; animation: hit-l 0.16s ease-in-out infinite alternate; }
+.stick-r { transform-origin: 90px 8px; animation: hit-r 0.16s ease-in-out infinite alternate; animation-delay: 0.08s; }
+@keyframes hit-l { from { transform: rotate(-12deg); } to { transform: rotate(6deg); } }
+@keyframes hit-r { from { transform: rotate(12deg); } to { transform: rotate(-6deg); } }
+.drumroll-screen h2 { animation: pulse 0.6s infinite; }
+.suspects { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.nervous .character { animation: jitter 0.18s linear infinite; }
+.suspects .avatar:nth-child(2n) .character { animation-delay: -0.07s; }
+@keyframes jitter { 0%, 100% { transform: translate(0, 0); } 25% { transform: translate(-1.5px, 1px); } 50% { transform: translate(1px, -1px); } 75% { transform: translate(1.5px, 1px); } }
+.reveal-hero { position: relative; display: flex; justify-content: center; align-items: center; gap: 4px; min-height: 130px; animation: pop-in 0.45s cubic-bezier(0.3, 1.6, 0.6, 1) both; }
+.reveal-hero.small { min-height: 0; display: inline-flex; }
+.spy-mask { transform-box: view-box; transform-origin: 50% 50%; }
+.unmasking .spy-mask { animation: unmask 0.9s cubic-bezier(0.4, 0, 0.6, 1) 0.4s forwards; }
+@keyframes unmask { 0% { transform: none; opacity: 1; } 25% { transform: translateY(-4px) rotate(5deg); } 100% { transform: translate(-45px, -70px) rotate(-55deg) scale(0.7); opacity: 0; } }
+.stamp { position: absolute; right: -6px; bottom: 4px; font-weight: 700; font-size: 1.05rem; text-transform: uppercase; letter-spacing: 1px; padding: 2px 10px; border: 3px solid currentColor; border-radius: 10px; background: var(--paper); transform: rotate(-12deg); animation: stamp 0.35s cubic-bezier(0.3, 1.6, 0.6, 1) 0.7s both; }
+.stamp.accent { color: var(--orange-deep); }
+.stamp.danger { color: var(--danger); }
+.stamp.ink { color: var(--ink); }
+@keyframes stamp { from { opacity: 0; transform: rotate(-12deg) scale(2.4); } to { opacity: 1; transform: rotate(-12deg) scale(1); } }
+.shrug .character { animation: shrug 1.2s ease-in-out infinite; }
+@keyframes shrug { 0%, 100% { transform: rotate(0); } 30% { transform: rotate(-6deg) translateY(-2px); } 60% { transform: rotate(6deg) translateY(-2px); } }
+
+/* ---------- confetti ---------- */
+.confetti { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 10; }
+.confetti i { position: absolute; top: -20px; width: 9px; height: 14px; border: 1.5px solid var(--ink); border-radius: 2px; animation: fall var(--dur) cubic-bezier(0.3, 0.4, 0.6, 1) var(--delay) forwards; }
+@keyframes fall { to { transform: translate(var(--drift), 105vh) rotate(var(--spin)); } }
+
+/* steam on the chai glass */
+.character .steam { animation: steam 2.6s ease-in-out infinite; }
+@keyframes steam { 0%, 100% { opacity: 0.25; transform: translateY(2px); } 50% { opacity: 0.55; transform: translateY(-2px); } }
+
 /* ---------- keyframes ---------- */
 @keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
 @keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.55; transform: scale(0.92); } }

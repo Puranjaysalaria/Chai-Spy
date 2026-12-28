@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { GameView } from "../shared/protocol";
 import { CHIT_MS, GUESS_MS, MAX_CLUE, PEEK_MS, REVEAL_MS, VOTE_MS } from "../shared/engine";
 import { Avatar } from "./avatars";
+import { BallotBox, Confetti, Drum, PaperChit, Stamp } from "./fx";
 import { useCountdown } from "./net";
 import type { Ctx } from "./RoomScreen";
 
@@ -47,7 +48,7 @@ export function GameScreen({ ctx }: { ctx: Ctx }) {
         <div className="notice">You're watching this game. You'll be dealt in next game.</div>
       )}
       {amGone && g.phase !== "over" && <div className="notice">You left this game. Watching until it ends.</div>}
-      {amOut && g.canBet && <BetCard ctx={ctx} g={g} />}
+      {amOut && g.canBet && g.phase !== "reveal" && <BetCard ctx={ctx} g={g} />}
       {amOut && !g.canBet && g.myBet && g.phase !== "over" && (
         <div className="notice">You bet on {ctx.byId[g.myBet]?.name}. Fingers crossed.</div>
       )}
@@ -116,15 +117,15 @@ function Chits({ ctx, g }: { ctx: Ctx; g: GameView }) {
       <p className="hint">One of these hides the impostor.</p>
       <div className="chits">
         {g.chitsTaken.map((taken, i) => (
-          <button
+          <PaperChit
             key={i}
-            className={`chit ${taken ? "taken" : ""} ${g.myChit === i ? "mine" : ""}`}
+            index={i}
+            taken={taken}
+            mine={g.myChit === i}
+            avatar={ctx.byId[ctx.meId]?.avatar ?? 0}
             disabled={!seated || taken || g.myChit !== null}
-            onClick={() => ctx.room.act({ type: "pickChit", index: i })}
-            aria-label={taken ? (g.myChit === i ? "Your chit" : "Taken") : `Chit ${i + 1}`}
-          >
-            {g.myChit === i ? "✓" : taken ? "" : "?"}
-          </button>
+            onPick={() => ctx.room.act({ type: "pickChit", index: i })}
+          />
         ))}
       </div>
     </section>
@@ -345,12 +346,8 @@ function Vote({ ctx, g }: { ctx: Ctx; g: GameView }) {
   if (!canVote || g.myVote)
     return (
       <section className="center stack">
-        {g.myVote && (
-          <div className="card center">
-            <div className="ballot-box">🗳</div>
-            <p>Your vote is in the box.</p>
-          </div>
-        )}
+        <BallotBox count={g.voted.length} total={g.alive.length} />
+        {g.myVote && <p>Your vote is in. It stays secret.</p>}
         <WaitingFor ctx={ctx} ids={waiting} what="to vote" />
       </section>
     );
@@ -406,17 +403,29 @@ function Reveal({ ctx, g }: { ctx: Ctx; g: GameView }) {
 
   if (elapsed < DRUMROLL_MS)
     return (
-      <section className="center stack">
-        <div className="drumroll">🥁</div>
+      <section className="center stack drumroll-screen">
+        <Drum />
         <h2>The votes are in…</h2>
+        <div className="suspects">
+          {g.alive.concat(r.removedId && !g.alive.includes(r.removedId) ? [r.removedId] : []).map((id) => (
+            <Avatar key={id} index={ctx.byId[id]?.avatar ?? 0} size={44} mood="caught" className="nervous" />
+          ))}
+        </div>
       </section>
     );
 
   const p = r.removedId ? ctx.byId[r.removedId] : null;
+  const tied = Object.entries(r.tally).filter(([, n]) => n === Math.max(0, ...Object.values(r.tally))).map(([id]) => id);
   return (
     <section className="center stack">
       {r.kind === "tie" && (
         <>
+          <div className="reveal-hero">
+            {tied.slice(0, 3).map((id) => (
+              <Avatar key={id} index={ctx.byId[id]?.avatar ?? 0} size={72} mood="thinking" className="shrug" />
+            ))}
+            <Stamp tone="ink">Tie</Stamp>
+          </div>
           <h2>It's a tie!</h2>
           <p>Nobody leaves the table.</p>
           {g.tieStreak >= 2 ? (
@@ -428,14 +437,20 @@ function Reveal({ ctx, g }: { ctx: Ctx; g: GameView }) {
       )}
       {r.kind === "insider" && p && (
         <>
-          <Avatar index={p.avatar} size={80} mood="sad" />
+          <div className="reveal-hero">
+            <Avatar index={p.avatar} size={110} mood="sad" />
+            <Stamp tone="ink">Innocent</Stamp>
+          </div>
           <h2>{p.name} was not the impostor!</h2>
           <p>{p.id === ctx.meId ? "You're out, but you can still bet." : "They're out. The impostor is still among you."}</p>
         </>
       )}
       {r.kind === "impostor" && p && (
         <>
-          <Avatar index={p.avatar} size={80} mood="caught" />
+          <div className="reveal-hero unmasking">
+            <Avatar index={p.avatar} size={120} mood="caught" masked />
+            <Stamp tone="danger">Impostor!</Stamp>
+          </div>
           <h2>{p.name} is the impostor!</h2>
           <p>But they get one guess to steal the win…</p>
         </>
@@ -530,6 +545,7 @@ function Over({ ctx, g }: { ctx: Ctx; g: GameView }) {
 
   return (
     <section className="stack">
+      {iWon && <Confetti />}
       <div className="card center">
         <h2 className="winner-banner">
           {g.winner === "impostor" ? "Impostor wins!" : g.winner === "insiders" ? "Insiders win!" : "Game cancelled"}
@@ -537,7 +553,9 @@ function Over({ ctx, g }: { ctx: Ctx; g: GameView }) {
         <p>{g.endReason && END_TEXT[g.endReason]}</p>
         {imp && (
           <div className="unmask">
-            <Avatar index={imp.avatar} size={64} mood={g.winner === "impostor" ? "smug" : "caught"} />
+            <span className="reveal-hero small unmasking">
+              <Avatar index={imp.avatar} size={72} mood={g.winner === "impostor" ? "smug" : "caught"} masked />
+            </span>
             <span>
               <strong>{imp.name}</strong> was the impostor
             </span>

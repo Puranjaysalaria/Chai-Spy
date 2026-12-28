@@ -124,6 +124,21 @@ function Face({ x, y, s, mood }: { x: number; y: number; s: number; mood: Mood }
   );
 }
 
+function SpyMask({ x, y, s }: { x: number; y: number; s: number }) {
+  const k = 0.4 * s;
+  return (
+    <g className="spy-mask">
+      <g transform={`translate(${x - 50 * k} ${y - 21 * k}) scale(${k})`}>
+        <path d="M6 14 Q50 2 94 14 Q98 30 80 34 Q64 36 56 24 Q50 20 44 24 Q36 36 20 34 Q2 30 6 14 Z" fill={INK} />
+        <ellipse cx={28} cy={21} rx={9} ry={6} fill="#FFF8EC" />
+        <ellipse cx={72} cy={21} rx={9} ry={6} fill="#FFF8EC" />
+        <circle cx={29} cy={22} r={3.2} fill={INK} />
+        <circle cx={71} cy={22} r={3.2} fill={INK} />
+      </g>
+    </g>
+  );
+}
+
 const line = { stroke: INK, strokeWidth: SW, strokeLinejoin: "round" as const, strokeLinecap: "round" as const };
 
 function jalebiSpiral(): string {
@@ -283,12 +298,15 @@ export function Character({
   mood = "happy",
   className = "",
   title,
+  masked = false,
 }: {
   index: number;
   size?: number;
   mood?: Mood;
   className?: string;
   title?: string;
+  /** Draw a spy's domino mask over the eyes (animated off by .unmasking). */
+  masked?: boolean;
 }) {
   const c = CHARACTERS[((index % CHARACTERS.length) + CHARACTERS.length) % CHARACTERS.length];
   return (
@@ -303,6 +321,7 @@ export function Character({
       <ellipse cx={50} cy={95} rx={26} ry={3.5} fill={INK} opacity={0.12} />
       {c.body}
       <Face {...c.face} mood={mood} />
+      {masked && <SpyMask {...c.face} />}
     </svg>
   );
 }

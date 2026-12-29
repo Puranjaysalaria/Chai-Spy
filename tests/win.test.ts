@@ -263,6 +263,16 @@ describe("leaving and reconnecting", () => {
     expect(h.game().seats).not.toContain(h.ids[4]);
   });
 
+  it("removed players can't bet on someone who left the game", () => {
+    const h = setup(6);
+    const g = toClues(h);
+    const [victim, leaver] = insiders(g);
+    roundVotingOut(h, victim);
+    h.ok(leaver, { type: "leave" });
+    expect(h.act(victim, { type: "bet", targetId: leaver })).toMatch(/still in/);
+    h.ok(victim, { type: "bet", targetId: g.impostorId! });
+  });
+
   it("deduplicates names", () => {
     const h = setup(2);
     const a = addPlayer(h.state, "p0", 1, h.now, h.rng);

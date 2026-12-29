@@ -58,7 +58,7 @@ function actOnce(h: Harness, g: Game, pick: <T>(xs: T[]) => T): boolean {
     case "clues": {
       const who = g.turnOrder[g.turnIndex];
       if (!live(who)) return false;
-      h.ok(who, { type: "clue", text: "a clue" });
+      h.ok(who, { type: "clue", text: `clue ${g.round} ${g.turnIndex}` });
       return true;
     }
     case "vote": {

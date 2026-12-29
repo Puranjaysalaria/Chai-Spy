@@ -96,6 +96,43 @@ export function uniqueName(state: EventState, name: string, selfId?: string): st
   }
 }
 
+// ---------- clue rules ----------
+
+/** Lowercase letter/number chunks: "Pine-apple!" -> ["pine", "apple"]. */
+export function clueTokens(s: string): string[] {
+  return s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+}
+
+/** "mango" matches "mango", "mangos", "mangoes". */
+function sameWord(token: string, w: string): boolean {
+  return token === w || token === w + "s" || token === w + "es";
+}
+
+/**
+ * Checks a typed clue against the secret word and the clues already given in this game.
+ * Matches whole words, so "chair" is fine when the word is Chai, but catches "pine apple",
+ * "p-i-n-e-a-p-p-l-e", plurals, and the main parts of two-word words ("cooker" for Pressure cooker).
+ */
+export function checkClue(text: string, word: string, earlier: string[]): string | null {
+  const tokens = clueTokens(text);
+  if (tokens.length === 0) return "Type a clue with letters or numbers.";
+  const parts = clueTokens(word);
+  const whole = parts.join("");
+  for (let i = 0; i < tokens.length; i++) {
+    let run = "";
+    for (let j = i; j < tokens.length && run.length < whole.length + 2; j++) {
+      run += tokens[j];
+      if (sameWord(run, whole)) return "You can't say the word itself!";
+    }
+  }
+  if (parts.length > 1 && tokens.some((t) => parts.some((p) => p.length >= 4 && sameWord(t, p)))) {
+    return "You can't use part of the secret word!";
+  }
+  const key = (s: string) => clueTokens(s).map((t) => t.replace(/(es|s)$/, "")).join(" ");
+  if (earlier.some((c) => key(c) === key(text))) return "Someone already said that! Try another clue.";
+  return null;
+}
+
 export function gameOf(state: EventState, playerId: string): Game | null {
   for (const g of Object.values(state.games)) if (g.seats.includes(playerId)) return g;
   return null;
@@ -442,6 +479,7 @@ export function applyAction(state: EventState, playerId: string, action: Action,
   switch (action.type) {
     case "setSettings": {
       if (!isHost) return "Only the host can change settings.";
+      if (Object.values(state.games).some((g) => g.phase !== "over")) return "Settings can be changed between games.";
       const s = action.settings;
       if (s.clueSeconds !== undefined) {
         if (!Number.isInteger(s.clueSeconds) || s.clueSeconds < 10 || s.clueSeconds > 120) return "Clue timer: 10–120s.";
@@ -520,7 +558,9 @@ export function applyAction(state: EventState, playerId: string, action: Action,
       if (state.settings.clueMode === "typed") {
         text = cleanName((action.text ?? "").slice(0, MAX_CLUE * 2)).slice(0, MAX_CLUE);
         if (!text) return "Type a clue.";
-        if (text.toLowerCase().includes(game.word.toLowerCase())) return "You can't say the word itself!";
+        const earlier = game.clues.map((c) => c.text).filter((c): c is string => !!c);
+        const problem = checkClue(text, game.word, earlier);
+        if (problem) return problem;
       }
       game.clues.push({ round: game.round, playerId, text, passed: false });
       advanceTurn(state, game, now);
@@ -558,7 +598,7 @@ export function applyAction(state: EventState, playerId: string, action: Action,
     case "bet": {
       if (!game || !canBet(game, playerId)) return "You can't bet now.";
       const t = action.targetId;
-      if (t === playerId || !game.seats.includes(t) || game.out.includes(t)) return "Pick a player still in.";
+      if (t === playerId || !game.alive.includes(t)) return "Pick a player still in.";
       game.bets[playerId] = t;
       return null;
     }

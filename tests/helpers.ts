@@ -61,7 +61,7 @@ export function toClues(h: Harness): Game {
 /** Everyone in the turn order gives a clue. */
 export function giveClues(h: Harness): void {
   const g = h.game();
-  while (g.phase === "clues") h.ok(g.turnOrder[g.turnIndex], { type: "clue", text: "something" });
+  while (g.phase === "clues") h.ok(g.turnOrder[g.turnIndex], { type: "clue", text: `clue ${g.round} ${g.turnIndex}` });
 }
 
 export function toVote(h: Harness): Game {

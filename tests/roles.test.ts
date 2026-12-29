@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CHIT_MS, addPlayer, setConnected } from "../shared/engine";
+import { CHIT_MS, addPlayer, checkClue, setConnected } from "../shared/engine";
 import { viewFor } from "../shared/view";
 import { giveClues, insiders, setup, startAndDeal, toClues, toVote, voteAll } from "./helpers";
 
@@ -127,6 +127,28 @@ describe("turn order", () => {
     expect(h.act(g.turnOrder[0], { type: "clue", text: `my ${g.word}!` })).toMatch(/word/);
   });
 
+  it("rejects a clue someone already gave, ignoring capitals, spaces and plurals", () => {
+    const h = setup(5);
+    const g = toClues(h);
+    h.ok(g.turnOrder[0], { type: "clue", text: "Health" });
+    expect(h.act(g.turnOrder[1], { type: "clue", text: "  health " })).toMatch(/already said/);
+    expect(h.act(g.turnOrder[1], { type: "clue", text: "HEALTHS" })).toMatch(/already said/);
+    h.ok(g.turnOrder[1], { type: "clue", text: "healthy" });
+    expect(g.turnIndex).toBe(2);
+  });
+
+  it("rejects a clue with no letters or numbers", () => {
+    const h = setup(4);
+    const g = toClues(h);
+    expect(h.act(g.turnOrder[0], { type: "clue", text: "!!! ..." })).toMatch(/letters or numbers/);
+  });
+
+  it("locks the settings while a game is running", () => {
+    const h = setup(4);
+    toClues(h);
+    expect(h.act(h.ids[0], { type: "setSettings", settings: { clueMode: "spoken" } })).toMatch(/between games/);
+  });
+
   it("passes the turn when the clue timer runs out", () => {
     const h = setup(4);
     const g = toClues(h);
@@ -158,5 +180,41 @@ describe("turn order", () => {
     setConnected(h.state, g.seats[3], false, h.now);
     for (const id of g.seats.slice(0, 3)) h.ok(id, { type: "ready" });
     expect(g.phase).toBe("clues");
+  });
+});
+
+describe("clue checks", () => {
+  const word = (w: string, clue: string) => checkClue(clue, w, []);
+
+  it("catches the word in disguise", () => {
+    for (const [w, clue] of [
+      ["Pineapple", "pine apple"],
+      ["Pineapple", "p-i-n-e-a-p-p-l-e"],
+      ["Mango", "two MANGOES please"],
+      ["Coconut water", "coconutwater"],
+      ["Chai", "Chai!"],
+    ]) expect(word(w, clue), `${w} / ${clue}`).toMatch(/word itself/);
+  });
+
+  it("allows honest clues that only look similar", () => {
+    for (const [w, clue] of [
+      ["Chai", "chair"],
+      ["Chai", "chain reaction"],
+      ["Fog", "foggy glasses"],
+      ["Chess", "chessboard"],
+      ["Hot chocolate", "hot and sweet"],
+      ["Rolling pin", "pin"],
+    ]) expect(word(w, clue), `${w} / ${clue}`).toBeNull();
+  });
+
+  it("blocks the main parts of two-word words", () => {
+    expect(word("Railway station", "station")).toMatch(/part of the secret word/);
+    expect(word("Pressure cooker", "a cooker")).toMatch(/part of the secret word/);
+    expect(word("Hot chocolate", "chocolate")).toMatch(/part of the secret word/);
+  });
+
+  it("checks repeats across rounds", () => {
+    expect(checkClue("Sweet", "Mango", ["yellow", "sweet"])).toMatch(/already said/);
+    expect(checkClue("sweet tooth", "Mango", ["yellow", "sweet"])).toBeNull();
   });
 });

@@ -30,8 +30,8 @@ vote twice.
 and `tick(state, now)`. The Durable Object (`worker/room.ts`) is a thin shell around it that loads
 state, applies the action, saves, sets one alarm and broadcasts.
 
-*Why:* the rules can be tested without a server. 70 tests run in about a second and cover roles,
-voting and ties, every win rule, scoring, leaving and rejoining, late joiners and table splitting.
+*Why:* the rules can be tested without a server. 78 tests run in about a second and cover roles,
+clue checks, voting and ties, every win rule, scoring, leaving and rejoining, late joiners and table splitting.
 The random generator is seeded, so a failing test always replays the same way.
 
 ### 3. One function decides what each player may see
@@ -105,6 +105,21 @@ sized for a thumb and readable at 360px wide.
 | A qualifier leaves before the final | The next-best player at that table takes the place | The final should always have enough players |
 | What do correct predictions earn? | A crowd point, kept separate, plus a "Crystal Ball" award | Watchers have something to play for without changing the finalists' ranking |
 | How many awards per player? | One each | In testing, one player won 4 of 5 awards. Spreading them gets more people on the podium. |
+| Can two players give the same clue? | No. A repeat is rejected ("Someone already said that!"), ignoring capitals, spaces and plurals, across all rounds. | Typed clues stay on screen, so copying one is a free, safe move for an impostor who doesn't know the word |
+| How strict is the "don't say the word" check? | Whole words, not raw text: "chair" is fine when the word is Chai, but "pine apple", "p-i-n-e-a-p-p-l-e" and "mangoes" are caught | The first version did a plain text search, which rejected honest clues and let spaced-out cheats through |
+| Two-word secret words | The main parts count as the word: "station" is blocked for Railway station, "cooker" for Pressure cooker. Short parts like "hot" or "pin" are allowed. | Saying half of a two-word word gives it away |
+| Can settings change mid-game? | No, only between games (checked on the server, not just hidden in the UI) | Switching from typed to spoken clues halfway through would break the round |
+
+**Rules I considered and kept as they are**
+
+- **The impostor is picked at random every game,** even if the same person was impostor last time.
+  Ruling out last game's impostor would tell everyone who it *isn't*.
+- **A vote nobody casts counts as a tie.** If everyone lets the timer run out twice, the impostor wins,
+  which rewards the impostor for a table that isn't paying attention.
+- **The most votes wins, even if some players didn't vote.** Waiting for every vote would let one
+  absent player stall the table.
+- **Typed names and clues aren't filtered for bad language.** A word filter is easy to get around and
+  catches innocent words; this is a game among colleagues. It's listed under next steps.
 
 ### 9. Tournament (9+ players)
 
@@ -116,7 +131,7 @@ sized for a thumb and readable at 360px wide.
 
 ### 10. How I checked it
 
-- **70 rule tests** (`npm test`), including table splitting for every count from 9 to 200 players and
+- **78 rule tests** (`npm test`), including table splitting for every count from 9 to 200 players and
   full simulated tournaments of 9, 20, 33 and 60 players.
 - **Bot script** (`scripts/bots.ts`): real WebSocket clients that play whole games and check, on every
   message, that there is exactly one impostor, that the impostor never received the word, and that
@@ -133,6 +148,7 @@ sized for a thumb and readable at 360px wide.
   use the phone's speech recognition to show what was said.
 - A host dashboard for big events: kick a player, pause, or move someone between tables.
 - More word packs, chosen by the host in the lobby.
+- An optional bad-language filter for names and clues, and a host button to remove a player.
 
 ---
 

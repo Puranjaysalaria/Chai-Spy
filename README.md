@@ -30,7 +30,7 @@ vote twice.
 and `tick(state, now)`. The Durable Object (`worker/room.ts`) is a thin shell around it that loads
 state, applies the action, saves, sets one alarm and broadcasts.
 
-*Why:* the rules can be tested without a server. 78 tests run in about a second and cover roles,
+*Why:* the rules can be tested without a server. 79 tests run in about a second and cover roles,
 clue checks, voting and ties, every win rule, scoring, leaving and rejoining, late joiners and table splitting.
 The random generator is seeded, so a failing test always replays the same way.
 
@@ -131,7 +131,7 @@ sized for a thumb and readable at 360px wide.
 
 ### 10. How I checked it
 
-- **78 rule tests** (`npm test`), including table splitting for every count from 9 to 200 players and
+- **79 rule tests** (`npm test`), including table splitting for every count from 9 to 200 players and
   full simulated tournaments of 9, 20, 33 and 60 players.
 - **Bot script** (`scripts/bots.ts`): real WebSocket clients that play whole games and check, on every
   message, that there is exactly one impostor, that the impostor never received the word, and that

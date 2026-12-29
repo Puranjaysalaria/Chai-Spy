@@ -1,95 +1,192 @@
 # Chai Spy
 
-A multiplayer impostor word game for office breaks, played in phone browsers.
-Everyone gets the secret word except one player, the impostor, who sees only the category.
+A multiplayer impostor word game for office breaks, played in phone browsers. Everyone at the table
+gets the secret word except one player, the impostor, who sees only the category and has to blend in.
 
-Live: https://chai-spy.chai-spy.workers.dev
+- **Live:** https://chai-spy.chai-spy.workers.dev (open it on a phone, host a game, others scan the QR code)
+- **Repo:** https://github.com/Puranjaysalaria/Chai-Spy
+- **Character gallery:** https://chai-spy.chai-spy.workers.dev/cast (every character, mood and animation)
 
-## Run it
+You need 4 players for a game. To try it alone, host in the browser and fill the other seats with bots:
+`npm run bots -- --url https://chai-spy.chai-spy.workers.dev --join CODE --players 3`
+
+---
+
+## The choices I made, and why
+
+### 1. The server owns the game; phones only display it
+
+All game state lives in one **Durable Object per event**: roles, turn order, timers, votes and scores.
+A phone sends intents ("I vote for Ravi") and draws whatever view it gets back. It never decides anything.
+
+*Why:* in an impostor game, the secret is the game. If the word ever reached the impostor's phone,
+even hidden in the page, anyone could find it with dev tools. One Durable Object per event also gives
+a single place where every action is applied in order, so two players can't take the same chit or
+vote twice.
+
+### 2. The rules are a pure function, separate from the server
+
+`shared/engine.ts` is plain TypeScript with no network or storage: `applyAction(state, action, now)`
+and `tick(state, now)`. The Durable Object (`worker/room.ts`) is a thin shell around it that loads
+state, applies the action, saves, sets one alarm and broadcasts.
+
+*Why:* the rules can be tested without a server. 70 tests run in about a second and cover roles,
+voting and ties, every win rule, scoring, leaving and rejoining, late joiners and table splitting.
+The random generator is seeded, so a failing test always replays the same way.
+
+### 3. One function decides what each player may see
+
+`shared/view.ts` turns the full state into a separate view for each player. The word goes only to
+insiders, votes stay secret until the reveal, and the 6 guess choices go only to the impostor. Every
+message to a phone passes through this one function.
+
+*Why:* secrecy is enforced in one place that can be checked, not spread across the UI. The tests and
+the bot script both check, on every message, that the impostor never received the word.
+
+### 4. Timers are deadlines, not countdowns
+
+Each phase stores an absolute end time. The Durable Object sets one alarm for the next deadline, and
+`tick(now)` advances whatever has expired. Phones show a countdown from the same deadline, corrected
+for their clock difference from the server.
+
+*Why:* Durable Objects can sleep between messages, and phones lock their screens. A deadline survives
+both, so a timer never stops because someone's phone went dark.
+
+### 5. Reconnecting is normal, not an error
+
+Each player gets a secret token, saved on their phone per event. Refresh the page or unlock the screen
+and you rejoin with the same seat, role and score. The app reconnects by itself, with a
+"reconnecting…" banner while it does.
+
+| Situation | What happens |
+|---|---|
+| Away briefly | Your turn and vote time out as normal; you're still in the game |
+| Away over 2 minutes | You leave the current game but keep your score |
+| Host away 30s, or leaves | The host role passes to the next player |
+| Impostor leaves | The insiders win that game |
+| Joins mid-game | Watches without seeing the word; dealt into the next game |
+| Same name as someone | Becomes "Asha 2" |
+| Away under 30s when a game starts | Still dealt in (the 60-bot run caught this one) |
+
+*Why:* on office Wi-Fi with locked phones, disconnects happen constantly. The game should shrug them off.
+
+### 6. Stack and hosting
+
+TypeScript throughout, React + Vite for the client, Cloudflare Workers with hibernatable WebSockets.
+The Worker serves the app and the API on one URL, so there's no separate backend to host.
+An event deletes its own data 24 hours after the last player leaves.
+
+### 7. Design: one action per screen
+
+Cream paper background, dark ink outlines and one orange accent. Each screen has one obvious button,
+sized for a thumb and readable at 360px wide.
+
+- 10 original SVG characters drawn in code (`src/characters.tsx`): Cutting Chai, Kettle, Biscuit,
+  Samosa, Rusk, Jalebi, Vada Pav, Steel Tumbler, Sugar Bowl and Elaichi. They share one face with
+  7 moods: happy while waiting, thinking on your turn, sleepy when away, sad when voted out, caught when
+  unmasked, smug for a winning impostor.
+- **Hold to peek:** the word shows only while your thumb is down, so neighbours can't read it over
+  your shoulder.
+- **Animations:** chits flip like paper, votes drop into a ballot box, and the reveal plays a drumroll
+  before a stamp lands and the impostor's mask flies off. Phones set to reduce motion get no animations.
+- **Sound:** short, soft sounds synthesised with Web Audio, with no audio files and no music. The mute
+  button is on every screen and is remembered.
+
+### 8. Rules I decided where the brief didn't say
+
+| Question | My choice | Reason |
+|---|---|---|
+| What happens after a tied vote? | A new clue round with the same players | A tie removes nobody, so more clues give the table something new to judge |
+| Do voted-out insiders score when the insiders win? | Yes, 2 points | They played for the team; otherwise there's no reason to bet carefully |
+| What do watchers see? | Category only, never the word | A watcher could shout it out or show it to the impostor |
+| How long is the tournament final? | One game | Keeps the event to a coffee break; 3 table games plus the final take roughly 20 minutes with people |
+| When does discussion end? | When every alive player taps "Ready to vote", or the timer runs out. The host can force it at their own table. | With several tables at once, one host can't watch them all |
+| Gap between tournament games | 20 seconds, or sooner if everyone taps Ready | Time to read the result without stalling the table |
+| A qualifier leaves before the final | The next-best player at that table takes the place | The final should always have enough players |
+| What do correct predictions earn? | A crowd point, kept separate, plus a "Crystal Ball" award | Watchers have something to play for without changing the finalists' ranking |
+| How many awards per player? | One each | In testing, one player won 4 of 5 awards. Spreading them gets more people on the podium. |
+
+### 9. Tournament (9+ players)
+
+- Players are shuffled into ceil(n/8) tables, with sizes differing by at most one (60 players → 8 tables
+  of 7–8). Tables play 3 games each, at the same time.
+- The top 2 per table reach the final (top 1 if more than 4 tables), at most 8 finalists. Ties are broken
+  by a random draw made at the start; the finalists screen marks who got in by draw.
+- Everyone else watches the final and predicts the impostor once. The podium follows on its own.
+
+### 10. How I checked it
+
+- **70 rule tests** (`npm test`), including table splitting for every count from 9 to 200 players and
+  full simulated tournaments of 9, 20, 33 and 60 players.
+- **Bot script** (`scripts/bots.ts`): real WebSocket clients that play whole games and check, on every
+  message, that there is exactly one impostor, that the impostor never received the word, and that
+  every phone shows the same scores. With `--chaos`, bots randomly drop and reconnect.
+- **60-bot tournament on the live site:** 8 tables, 25 games, over 1,000 random reconnects, every check
+  passed in about 4 minutes.
+- **By hand on the live site**, at phone size with three browser sessions: hosting, settings, joining by
+  code and QR link, duplicate names, the full game flow, refresh mid-game, a late joiner, the host
+  leaving, mute and the podium.
+
+### 11. What I'd do next
+
+- Spoken-clue mode relies on the table talking out loud; the app only tracks whose turn it is. It could
+  use the phone's speech recognition to show what was said.
+- A host dashboard for big events: kick a player, pause, or move someone between tables.
+- More word packs, chosen by the host in the lobby.
+
+---
+
+## Run it locally
 
 ```sh
 npm install
-npm run dev          # Vite + the Worker and Durable Object in workerd, on http://localhost:5173
-npm test             # engine tests (Vitest)
+npm run dev          # app + Worker + Durable Object on http://localhost:5173
+npm test             # rule tests
 npm run typecheck
-```
-
-Phones on the same Wi-Fi can open the "Network" URL Vite prints.
-
-```sh
 npx wrangler login   # once
-npm run deploy       # build + wrangler deploy
+npm run deploy       # build and publish to Cloudflare
 ```
 
-### Bots
+Bots:
 
 ```sh
-npm run bots -- --players 6 --games 3              # bots host and play 3 games, checking invariants
-npm run bots -- --players 8 --chaos 0.03           # bots randomly drop and resume their sockets
-npm run bots -- --players 60 --chaos 0.005         # full 60-player tournament
-npm run bots -- --players 6 --spoken               # spoken-clue mode
-npm run bots -- --join ABCDE --players 4           # fill seats in a game you host in the browser
-npm run bots -- --url https://your-worker.workers.dev --players 6
+npm run bots -- --players 6 --games 3          # bots host and play 3 games
+npm run bots -- --players 8 --chaos 0.03       # bots randomly drop and reconnect
+npm run bots -- --players 60 --chaos 0.005     # full 60-player tournament
+npm run bots -- --join ABCDE --players 4       # fill seats in a game you host in the browser
 ```
 
-## How a game works
-
-1. The host creates a game (and plays). Others scan the QR code or enter the 5-letter code.
-2. Each player picks a face-down chit; one hides the impostor role.
-3. Hold to peek: insiders see the word, the impostor sees only the category.
-4. Clues one at a time (random starter, never the impostor), then discussion, then a secret vote.
-5. A tie removes nobody. An unmasked impostor gets one guess from 6 words to steal the win.
-6. The impostor also wins when only 2 players remain, or after two tied votes in a row.
-7. Voted-out players bet once on the impostor.
-
-**Points:** insiders 2 each for a win (including voted-out insiders), impostor 4 for a win, correct bet 1.
-
-### Tournament (9+ players)
-
-- Players are shuffled into ceil(n/8) tables of 4–8, with sizes differing by at most one. Tables play 3 games
-  each, in parallel. A table's next game starts 20s after the last, or as soon as everyone taps ready.
-- The top 2 per table by table points reach the final (top 1 with more than 4 tables), at most 8 finalists.
-  Ties are broken by a hidden random draw made at the start, and the finalists screen flags them.
-- The final is one game. Everyone else watches and predicts the impostor once, for a crowd point.
-- Standings put the finalists first (final points, then table points), then everyone else.
-  The podium follows by itself.
-
-### Design and sound
-
-10 original SVG characters (`src/characters.tsx`) with 7 moods. The cartoon design system is in
-`src/index.css`. Sounds are synthesised with Web Audio in `src/sound.ts`, with no audio files.
-Open `/cast` to see every character, mood and animated piece.
+Add `--url https://chai-spy.chai-spy.workers.dev` to run any of these against the live site.
 
 ## Editing words
 
-All words live in [`shared/words.ts`](shared/words.ts). Each category needs at least 6 words,
-because the impostor's guess shows the word plus 5 others from the same category.
-`npm test` checks this.
+All 60 words live in [`shared/words.ts`](shared/words.ts): 10 categories of 6, all office-safe.
+Each category needs at least 6 words, because the impostor's guess shows the word plus 5 others from
+the same category. `npm test` checks this.
 
-## Architecture
+## Where things are
 
 ```
-shared/   engine.ts   pure reducer: applyAction / tick(now) / nextDeadline, no I/O
-          tournament.ts table splitting, qualifying, final, predictions
-          view.ts     per-player projection: the only path state takes to a client
-          protocol.ts socket messages; types.ts server state; words.ts; titles.ts
-worker/   index.ts    HTTP routes: POST /api/events, GET /api/events/:code, /ws/:code
-          room.ts     EventRoom Durable Object (one per event)
-src/      React client (App, RoomScreen, GameScreens, net.ts socket hook)
-tests/    rule tests     scripts/  bot client + load script
+shared/   engine.ts      game rules: applyAction / tick / nextDeadline (no I/O)
+          tournament.ts  table splitting, qualifying, final, predictions, standings
+          view.ts        what each player is allowed to see
+          words.ts       the word list    titles.ts  podium awards
+worker/   index.ts       HTTP routes       room.ts    the Durable Object (one per event)
+src/      React client: RoomScreen (lobby, podium), GameScreens, TournamentScreens,
+          characters.tsx, sound.ts, index.css (design system)
+tests/    rule tests       scripts/   bot client and load script
 ```
 
-- **The server owns everything.** Roles, timers, votes and scores live in the Durable Object.
-  Clients send intents and render the view they receive.
-- **Secrets.** The word goes only to insiders, votes are never broadcast, and the guess options
-  go only to the impostor. The tests and the bot script both check this.
-- **Timers** are absolute deadlines in state. One Durable Object alarm is set to the next deadline,
-  and `tick(now)` advances anything that has expired.
-- **Rejoin.** Each player has a secret token in localStorage, per event. Refreshing, or coming back
-  from a locked screen, reconnects with the same seat, role and score.
-- **Disconnects.** A disconnected player's turn and vote time out normally. After 2 minutes away they
-  leave the current game (scores are kept). The host role moves on after 30 seconds away.
-  If the impostor leaves, the insiders win.
-- **Late joiners** watch the current game and are dealt into the next one (in a tournament they watch).
-- **Brief absences** (under 30s) still count as present when a game is seated.
-- **Idle events** delete their own storage 24 hours after everyone has gone.
+## Game rules
+
+1. The host creates a game and also plays. Others join by QR code or 5-letter room code, then pick a
+   name and 1 of 10 characters.
+2. Host settings: clue timer (30s), discussion timer (60s), spoken or typed clues.
+3. Each player picks a face-down chit. Insiders see the word; the impostor sees only the category.
+4. One clue each, in turn. Random starter, never the impostor. Typed clues stay on screen.
+5. Discussion, then a secret vote. A tie removes nobody.
+6. A caught impostor gets one guess from 6 words to steal the win.
+7. The impostor wins on a correct guess, when 2 players remain, or after two tied votes in a row.
+8. Voted-out players bet once on who the impostor is.
+
+**Points:** each insider 2 for a win, impostor 4 for a win, correct bet 1.

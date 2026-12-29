@@ -160,11 +160,13 @@ async function runTournament(bots: Bot[], host: Bot, t0: number) {
 }
 
 async function finish(bots: Bot[], host: Bot, t0: number) {
-  await new Promise((r) => setTimeout(r, 500));
+  // Stop the random drops and give every bot time to reconnect before comparing what they see.
+  for (const b of bots) b.opts.chaos = 0;
   const scoreKey = (b: Bot) =>
     JSON.stringify(b.view?.players.map((p) => [p.id, p.score]).sort());
+  await waitFor(() => bots.every((b) => scoreKey(b) === scoreKey(host)), 15000, "scores to settle").catch(() => {});
   const ref = scoreKey(host);
-  for (const b of bots) if (scoreKey(b) !== ref) fail(`${b.opts.name} sees different scores`);
+  for (const b of bots) if (scoreKey(b) !== ref) fail(`${b.opts.name} sees different scores (connected: ${b.online}; sees ${scoreKey(b)} vs ${ref})`);
 
   const top = [...(host.view?.players ?? [])].sort((a, b) => b.score - a.score).slice(0, 5);
   console.log(`scores: ${top.map((p) => `${p.name} ${p.score}`).join(", ")}`);

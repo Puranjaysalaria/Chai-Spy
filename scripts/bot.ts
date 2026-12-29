@@ -24,6 +24,9 @@ export class Bot {
   reconnects = 0;
   closed = false;
   private ws: WebSocket | null = null;
+  get online(): boolean {
+    return this.ws?.readyState === WebSocket.OPEN;
+  }
   private pending = new Set<string>(); // de-dupe actions per phase
   onView?: (bot: Bot) => void;
 
@@ -40,7 +43,9 @@ export class Bot {
       };
       ws.onerror = () => reject(new Error(`${this.opts.name}: socket error`));
       ws.onclose = () => {
-        if (this.ws === ws) this.ws = null;
+        if (this.ws !== ws) return; // replaced, or dropped on purpose by bounce()
+        this.ws = null;
+        if (!this.closed) void this.reconnect(); // network drop: come back, like the real client
       };
       ws.onmessage = (ev) => this.handle(JSON.parse(String(ev.data)) as ServerMessage);
     });
@@ -53,10 +58,32 @@ export class Bot {
 
   /** Simulate a screen lock / refresh: drop the socket and come back with the same token. */
   async bounce(): Promise<void> {
-    this.ws?.close();
+    const old = this.ws;
+    this.ws = null;
+    old?.close();
     this.reconnects += 1;
-    await sleep(200 + Math.random() * 800);
-    if (!this.closed) await this.connect();
+    await this.reconnect();
+  }
+
+  private reconnecting = false;
+
+  /** Like the real client: keep retrying with growing delays (capped at 5s) until it works. */
+  private async reconnect(): Promise<void> {
+    if (this.reconnecting) return;
+    this.reconnecting = true;
+    try {
+      for (let attempt = 0; attempt < 20 && !this.closed && !this.online; attempt++) {
+        await sleep(Math.min(5000, (200 + Math.random() * 800) * 2 ** attempt));
+        try {
+          await this.connect();
+          return;
+        } catch {
+          this.errors.push("reconnect failed, retrying");
+        }
+      }
+    } finally {
+      this.reconnecting = false;
+    }
   }
 
   private send(msg: ClientMessage): void {

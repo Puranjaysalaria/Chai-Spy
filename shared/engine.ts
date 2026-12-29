@@ -77,8 +77,13 @@ export function createEvent(code: string, now: number): EventState {
   };
 }
 
+/** Strip control characters, collapse spaces, trim, and cap the length. */
+export function cleanText(raw: string, max: number): string {
+  return raw.replace(/[\u0000-\u001f\u007f]/g, "").replace(/\s+/g, " ").trim().slice(0, max);
+}
+
 export function cleanName(raw: string): string {
-  return raw.replace(/[\u0000-\u001f\u007f]/g, "").replace(/\s+/g, " ").trim().slice(0, MAX_NAME);
+  return cleanText(raw, MAX_NAME);
 }
 
 /** Make a name unique among other players: "Priya" -> "Priya 2". */
@@ -556,7 +561,7 @@ export function applyAction(state: EventState, playerId: string, action: Action,
       if (game.turnOrder[game.turnIndex] !== playerId) return "It's not your turn.";
       let text: string | null = null;
       if (state.settings.clueMode === "typed") {
-        text = cleanName((action.text ?? "").slice(0, MAX_CLUE * 2)).slice(0, MAX_CLUE);
+        text = cleanText(String(action.text ?? "").slice(0, MAX_CLUE * 4), MAX_CLUE);
         if (!text) return "Type a clue.";
         const earlier = game.clues.map((c) => c.text).filter((c): c is string => !!c);
         const problem = checkClue(text, game.word, earlier);

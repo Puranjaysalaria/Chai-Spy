@@ -137,6 +137,13 @@ describe("turn order", () => {
     expect(g.turnIndex).toBe(2);
   });
 
+  it("keeps clues up to 40 characters (not the 16-character name limit)", () => {
+    const h = setup(4);
+    const g = toClues(h);
+    h.ok(g.turnOrder[0], { type: "clue", text: "something you eat at breakfast" });
+    expect(g.clues[0].text).toBe("something you eat at breakfast");
+  });
+
   it("rejects a clue with no letters or numbers", () => {
     const h = setup(4);
     const g = toClues(h);

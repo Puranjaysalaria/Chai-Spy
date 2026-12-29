@@ -151,10 +151,10 @@ strong { font-weight: 650; }
 .timer span { position: relative; }
 .timer.urgent { animation: shake 0.5s infinite; }
 .timer.urgent span { color: var(--danger); }
-.mini-peek { border: 2.5px dashed var(--ink); background: var(--paper); border-radius: 14px; padding: 6px 12px; font-size: 0.85rem; font-weight: 600; min-height: 44px; user-select: none; -webkit-user-select: none; touch-action: none; cursor: pointer; max-width: 46%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mini-peek { border: 2.5px dashed var(--ink); background: var(--paper); border-radius: 14px; padding: 6px 12px; font-size: 0.85rem; font-weight: 600; min-height: 44px; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; cursor: pointer; max-width: 46%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---------- peek ---------- */
-.peek-pad { width: 100%; min-height: 250px; border: var(--border); border-radius: 26px; background: var(--paper); user-select: none; -webkit-user-select: none; touch-action: none; padding: 0; cursor: pointer; box-shadow: var(--shadow-chunky), var(--shadow-soft); display: grid; place-items: center; overflow: hidden; position: relative; }
+.peek-pad { width: 100%; min-height: 250px; border: var(--border); border-radius: 26px; background: var(--paper); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; padding: 0; cursor: pointer; box-shadow: var(--shadow-chunky), var(--shadow-soft); display: grid; place-items: center; overflow: hidden; position: relative; }
 .peek-pad:active { transform: translateY(3px); box-shadow: 0 2px 0 var(--ink); }
 .peek-cover { display: flex; flex-direction: column; align-items: center; gap: 10px; font-size: 1.2rem; font-weight: 650; }
 .peek-cover .finger { width: 60px; height: 60px; border-radius: 50%; border: 3px dashed var(--ink); display: grid; place-items: center; animation: pulse 1.4s infinite; }

@@ -19,18 +19,40 @@ function audio(): AudioContext | null {
     master.gain.value = 0.22;
     master.connect(ctx.destination);
   }
-  if (ctx.state === "suspended") void ctx.resume();
   return ctx;
+}
+
+/**
+ * Start (or restart) audio. Must run inside a user gesture. On touch screens only the finger-up
+ * events (pointerup / touchend / click) count as a gesture, not pointerdown, so iPhones need these.
+ * iOS also leaves the context "interrupted" after a screen lock or call, not just "suspended".
+ */
+function unlock(): void {
+  const ac = audio();
+  if (!ac || ac.state === "running") return;
+  void ac.resume().catch(() => {});
+  // Older iOS only fully unlocks once something has actually played inside the gesture.
+  const src = ac.createBufferSource();
+  src.buffer = ac.createBuffer(1, 1, 22050);
+  src.connect(ac.destination);
+  src.start(0);
 }
 
 /** Call once at startup: unlock audio on the first touch and add a soft tap to buttons. */
 export function installSound(): void {
   const onDown = (e: PointerEvent) => {
-    audio();
+    if (e.pointerType === "mouse") unlock(); // a mouse press counts as a gesture; a touch press does not
     const el = (e.target as HTMLElement | null)?.closest("button");
     if (el && !(el as HTMLButtonElement).disabled && !el.classList.contains("no-tap")) play("tap");
   };
   window.addEventListener("pointerdown", onDown, { capture: true });
+  for (const type of ["pointerup", "touchend", "click", "keydown"]) {
+    window.addEventListener(type, unlock, { capture: true, passive: true });
+  }
+  // Coming back from a locked screen: try straight away; the next tap retries if Safari says no.
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && ctx && ctx.state !== "running") void ctx.resume().catch(() => {});
+  });
 }
 
 export function isMuted(): boolean {
